@@ -26,8 +26,14 @@ dist/
 /docs/*
 !/docs/evidence/
 /docs/evidence/*
-!/docs/evidence/ui-refresh-home.png
-!/docs/evidence/ui-refresh-universities.png
+!/docs/evidence/portfolio/
+/docs/evidence/portfolio/*
+!/docs/evidence/portfolio/home.png
+!/docs/evidence/portfolio/rag-evidence.png
+!/docs/evidence/portfolio/universities.png
+!/docs/evidence/portfolio/graph.png
+!/docs/evidence/portfolio/admissions.png
+!/docs/evidence/portfolio/score-distribution.png
 /README.local.md
 /eval/*
 !/eval/phase31/

@@ -6,6 +6,12 @@
 
 <p align="center"><code>Vue 3</code> · <code>TypeScript</code> · <code>FastAPI</code> · <code>Neo4j</code> · <code>MySQL</code> · <code>Redis</code></p>
 
+<p align="center">
+  <a href="#界面预览">界面预览</a> ·
+  <a href="#检索架构">检索架构</a> ·
+  <a href="#实测结果">实测结果</a>
+</p>
+
 <table>
   <tr>
     <td align="center" width="25%"><strong>2,889</strong><br>所高校</td>
@@ -15,14 +21,42 @@
   </tr>
 </table>
 
-![EduGraph 首页，可按高校或专业进入检索](docs/evidence/ui-refresh-home.png)
+## 界面预览
 
-<details>
-<summary>展开高校检索页面</summary>
+点击截图查看原图。
 
-![高校检索页面，支持按省份、城市和院校属性筛选](docs/evidence/ui-refresh-universities.png)
-
-</details>
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/evidence/portfolio/home.png"><img src="docs/evidence/portfolio/home.png" alt="EduGraph 首页与高校、专业搜索入口" width="100%"></a>
+      <br><strong>项目首页</strong> · 高校与专业入口
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/evidence/portfolio/rag-evidence.png"><img src="docs/evidence/portfolio/rag-evidence.png" alt="高校曾用名问答与地点来源抽屉" width="100%"></a>
+      <br><strong>GraphRAG 问答</strong> · 点击引用核对原文
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/evidence/portfolio/universities.png"><img src="docs/evidence/portfolio/universities.png" alt="按名称、地区与属性筛选的高校目录" width="100%"></a>
+      <br><strong>高校检索</strong> · 地区与院校筛选
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/evidence/portfolio/graph.png"><img src="docs/evidence/portfolio/graph.png" alt="以北京大学为中心的高校与学科知识图谱" width="100%"></a>
+      <br><strong>知识图谱</strong> · 交互浏览节点与关系
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/evidence/portfolio/admissions.png"><img src="docs/evidence/portfolio/admissions.png" alt="深色模式下带筛选条件的历史录取分数表" width="100%"></a>
+      <br><strong>历史录取</strong> · 录取分数与位次
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/evidence/portfolio/score-distribution.png"><img src="docs/evidence/portfolio/score-distribution.png" alt="深色模式下的一分一段记录与分数分布柱状图" width="100%"></a>
+      <br><strong>一分一段表</strong> · 累计位次与分布图
+    </td>
+  </tr>
+</table>
 
 ## 从问题到原始记录
 

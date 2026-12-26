@@ -1,0 +1,68 @@
+name: edugraph
+
+services:
+  mysql:
+    image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+    container_name: edugraph-mysql
+    ports: ["127.0.0.1:${EG_MYSQL_PORT:-13306}:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${EG_MYSQL_ROOT_PASSWORD:?Run scripts/init_local.py}
+      MYSQL_DATABASE: ${EG_MYSQL_DATABASE:-edugraph}
+      MYSQL_USER: ${EG_MYSQL_USER:-edugraph}
+      MYSQL_PASSWORD: ${EG_MYSQL_PASSWORD:?Run scripts/init_local.py}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes: [mysql-data:/var/lib/mysql]
+    networks: [edugraph]
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -u"$$MYSQL_USER" -D"$$MYSQL_DATABASE" -e "SELECT 1" >/dev/null 2>&1']
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    stop_grace_period: 40s
+
+  neo4j:
+    # Verified official Neo4j image content, cached through the existing mirror.
+    image: m.daocloud.io/docker.io/library/neo4j@sha256:4285d349226550b34f8d77b59e216bd76ec3069a190b094ca7fdf00d7522856f
+    container_name: edugraph-neo4j
+    ports: ["127.0.0.1:17474:7474", "127.0.0.1:17687:7687"]
+    environment:
+      NEO4J_AUTH: neo4j/${EG_NEO4J_PASSWORD:?Run scripts/init_local.py}
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    volumes: [neo4j-data:/data]
+    networks: [edugraph]
+    healthcheck:
+      test: ["CMD-SHELL", 'wget -q -O /dev/null http://localhost:7474/ || exit 1']
+      interval: 5s
+      timeout: 4s
+      retries: 40
+      start_period: 20s
+    stop_grace_period: 60s
+
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    container_name: edugraph-redis
+    ports: ["127.0.0.1:${EG_REDIS_PORT:-16379}:6379"]
+    environment:
+      REDIS_PASSWORD: ${EG_REDIS_PASSWORD:?Run scripts/init_local.py}
+    command: ["sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    volumes: [redis-data:/data]
+    networks: [edugraph]
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+networks:
+  edugraph:
+    name: edugraph-network
+volumes:
+  mysql-data:
+    name: edugraph-mysql-data
+  neo4j-data:
+    name: edugraph-neo4j-data
+  redis-data:
+    name: edugraph-redis-data

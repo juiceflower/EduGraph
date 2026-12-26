@@ -1,0 +1,56 @@
+{
+  "data_version": "legacy-20261207-v1",
+  "normalization_revision": "1.1.0",
+  "export_manifest_sha256": "c83d0a6e6c1507a010c7d40ab6b8dc2ea3925f265cc5144305c41d8479762c5f",
+  "duplicate_relation_rows_collapsed": 0,
+  "rag_whitelist_limit": 200,
+  "all_valid_university_descriptions": 2864,
+  "entity_counts": {
+    "University": 2889,
+    "City": 391,
+    "Province": 34,
+    "MainDiscipline": 32,
+    "SubDiscipline": 181,
+    "MajorOffering": 1599,
+    "MajorConcept": 310
+  },
+  "relationship_counts": {
+    "HAS_DISCIPLINE": 21125,
+    "LOCATED_IN": 2889,
+    "BELONGS_TO": 2184,
+    "OFFERS": 1599,
+    "INSTANCE_OF": 1599
+  },
+  "score_records": 2384,
+  "rag_documents": 200,
+  "rejected": [
+    {
+      "kind": "major",
+      "id": 3805,
+      "reason": "missing_name_or_university"
+    }
+  ],
+  "score_parse_status": {
+    "missing": 224,
+    "ok": 1923,
+    "partial": 237
+  },
+  "files": {
+    "entities": {
+      "rows": 5436,
+      "sha256": "6771d5be931f7cb95f85364748450392f9131d22f54166140f96df7e355d02a0"
+    },
+    "relationships": {
+      "rows": 29396,
+      "sha256": "89d006e8ba47168d3f13b73efdde0f9f3f9d74b617ffc7d5839098330e2a56eb"
+    },
+    "scores": {
+      "rows": 2384,
+      "sha256": "04edb3c1ed1655c75757a40260011f0af55878e674aca34512d4a3a2b6b01f7c"
+    },
+    "rag_documents": {
+      "rows": 200,
+      "sha256": "13931c5f357a539b001287361606991c5a50ac8fcce0572a72a7a84b472c702c"
+    }
+  }
+}

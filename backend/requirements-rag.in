@@ -1,0 +1,10 @@
+# 在原后端依赖之外安装；CUDA wheel 来自 PyTorch 官方源。
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1+cu128
+sentence-transformers==5.1.2
+transformers==4.57.3
+huggingface-hub==0.36.0
+numpy==2.3.5
+scipy==1.16.3
+scikit-learn==1.7.2
+sentencepiece==0.2.1

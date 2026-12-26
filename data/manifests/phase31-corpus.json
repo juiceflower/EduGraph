@@ -1,0 +1,27 @@
+{
+  "version": "facts-v2",
+  "chunk_count": 67267,
+  "sha256": "79831ab519b38e88cbe052332fd0e1021a1d6167985c31cb43da179115816242",
+  "indexes": [
+    {
+      "name": "evidence31_entity",
+      "state": "ONLINE"
+    },
+    {
+      "name": "evidence31_fulltext",
+      "state": "ONLINE"
+    },
+    {
+      "name": "evidence31_identity",
+      "state": "ONLINE"
+    },
+    {
+      "name": "evidence31_vector",
+      "state": "ONLINE"
+    }
+  ],
+  "entity_rule": "all nonempty properties",
+  "score_rule": "all imported score records including nulls",
+  "relationship_rule": "all imported allowed graph edges",
+  "data_version": "legacy-20261207-v1"
+}

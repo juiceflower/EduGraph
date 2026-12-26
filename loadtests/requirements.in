@@ -1,0 +1,4 @@
+# 独立压测环境，不安装进后端环境。
+locust==2.48.0
+psutil==7.2.2
+charset-normalizer==3.4.4

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/evidence/portfolio/cover.png" alt="EduGraph · 高校知识图谱与可溯源问答" width="100%">
+  <img src="docs/evidence/portfolio/cover.webp" alt="EduGraph" width="100%">
 </p>
 
 <p align="center"><strong>高校知识图谱与可溯源问答</strong></p>
@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>2,889</strong> 所高校&emsp;·&emsp;
-  <strong>26,014</strong> 条专业开设实例&emsp;·&emsp;
+  <strong>26,014</strong> 条专业开设实例<br>
   <strong>449</strong> 张一分一段表&emsp;·&emsp;
   <strong>67,267</strong> 条检索证据
 </p>

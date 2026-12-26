@@ -1,35 +1,74 @@
-# EduGraph · 高校知识图谱与可溯源问答
+<h1 align="center">EduGraph</h1>
 
-EduGraph 将高校目录、专业开设、历史录取和一分一段表放到同一个查询流程中。可以按学校所在地和考生生源地筛选高校，从问答结果点开对应的院校或专业录取记录，再按同一口径核对原表中的累计位次。
+<p align="center"><strong>高校知识图谱与可溯源问答</strong></p>
 
-**技术栈** · Python 3.12 / FastAPI · Neo4j / Cypher · MySQL / SQLAlchemy / Alembic · Redis · Vue 3 / TypeScript / ECharts
+<p align="center">从筛选高校、查询专业录取记录，到在一分一段原表中核对历史位次。</p>
 
-![EduGraph 首页](docs/evidence/ui-refresh-home.png)
+<p align="center"><code>Vue 3</code> · <code>TypeScript</code> · <code>FastAPI</code> · <code>Neo4j</code> · <code>MySQL</code> · <code>Redis</code></p>
 
-[查看高校筛选与目录页面截图](docs/evidence/ui-refresh-universities.png)
+<table>
+  <tr>
+    <td align="center" width="25%"><strong>2,889</strong><br>所高校</td>
+    <td align="center" width="25%"><strong>26,014</strong><br>条专业开设实例</td>
+    <td align="center" width="25%"><strong>449</strong><br>张一分一段表</td>
+    <td align="center" width="25%"><strong>67,267</strong><br>条检索证据</td>
+  </tr>
+</table>
 
-## 核心实现
+![EduGraph 首页，可按高校或专业进入检索](docs/evidence/ui-refresh-home.png)
 
-| 模块 | 实现 |
+<details>
+<summary>展开高校检索页面</summary>
+
+![高校检索页面，支持按省份、城市和院校属性筛选](docs/evidence/ui-refresh-universities.png)
+
+</details>
+
+## 一次可核对的查询
+
+> 2021 年天津考生查天津中医药大学中医学的历史专业录取记录。选中本科批 A 段的 **643 分**记录后，可打开同年、同生源地、同科类、同层次的一分一段原表，核对累计位次 **5,330**。
+
+学校所在地和考生生源地可以分别筛选。图谱将专业概念与各校的开设实例分开建模，录取分数和培养资料都跟随具体学校。问答页面通过 SSE 返回检索进度，答案引用可打开对应来源及关联子图。
+
+## 检索架构
+
+```mermaid
+flowchart TD
+    Q["用户问题"] --> R["意图识别与实体定位"]
+    R -->|"选校、分数、专业交集"| C["参数化 Cypher 查询"]
+    R -->|"校情、专业培养"| H["全文 + BGE 向量 + 图关系"]
+    H --> B["证据筛选与重排"]
+    C --> A["结构化结果与来源记录"]
+    B --> G["生成回答与引用校验"]
+    A --> U["Vue 问答页面"]
+    G --> U
+```
+
+| 设计 | 实现 |
 | --- | --- |
-| **自适应 GraphRAG** | 先识别意图和图谱实体。选校、专业交集和历史分数走参数化 Cypher 模板。描述性问题结合全文、BGE 向量召回和图邻居证据，再重排与生成。 |
-| **证据核对** | 专业概念与各校开设实例分开建模，专业录取及培养资料绑定到具体学校。问答通过 SSE 展示检索和生成进度，最终引用可打开来源记录及关联子图。缺少必要条件时追问，资料覆盖不足时给出提示。 |
-| **API 与数据** | Neo4j 存图谱和检索索引，MySQL 存账号、收藏和搜索历史，Redis 管理 Session、公共缓存及滑动窗口限流。公共缓存采用 Cache Aside、TTL 抖动和互斥回填。 |
+| 按问题类型选择检索路径 | 结构化问题查图谱字段，描述性问题结合全文、向量和图邻居证据。缺少关键条件时追问，资料缺失时提示覆盖范围。[检索服务](backend/app/rag/optimized.py) · [图查询](backend/app/rag/graph_ir.py) |
+| 校情与本校专业资料联合检索 | 沿高校到专业开设实例的关系定位培养资料，分别展示学校简介和专业原文的引用。[校内证据检索](backend/app/rag/school_program.py) · [问答界面](frontend/src/components/RagAnswerView.vue) |
+| 数据层与高频查询 | Neo4j 存图谱与索引，MySQL 存账号、收藏和搜索历史。Redis 管理会话、滑动窗口限流及 Cache Aside 缓存，以 TTL 抖动和互斥回填控制并发回源。[缓存](backend/app/services/cache.py) · [限流](backend/app/services/limiter.py) |
 
-## 本地验证结果
+## 实测结果
 
-- **数据规模** · 本地历史快照包含 2,889 所高校、26,014 条专业开设实例、449 张一分一段表及 67,267 条检索证据。
-- **检索评测** · Benchmark v3 的 120 道题中，有 116 道符合可比口径。在同时考查路由和证据的严格判定下，固定混合方案通过 12/116，自适应方案通过 72/116。补齐学校与本校专业资料的联合检索后，同一批题复测通过 85/116。
-- **缓存压测** · Locust 本机对照中，10 并发用户轮询四类查询，预热 Redis 后接口整体 P95 从两轮的 46.59 / 42.72 ms 降到 25.91 / 25.18 ms。条件为单 FastAPI Worker、每轮约 30 秒。
+| 指标 | 结果 | 测试口径 |
+| --- | --- | --- |
+| 检索严格通过 | 固定混合 **12/116** → 自适应 **72/116** → 联合检索改进后 **85/116** | 同一批可比题，同时检查路由与必需证据。末项为改动后复测。 |
+| 复合题证据命中 | **0/12 → 12/12** | 同时找到学校简介和该校对应专业的培养资料。 |
+| Redis 预热后的接口 P95 | **46.59 → 25.91 ms**<br>**42.72 → 25.18 ms** | Locust 本机两轮对照，单 FastAPI Worker、10 并发用户轮询四类接口，每轮约 30 秒。 |
 
-检索分数反映这组历史问题上的证据命中和路由表现。开放问答质量仍待进一步人工复核，历史数据仅供查询和比较。
+数据来自本地历史快照。检索评测衡量题集上的路由与证据命中，开放问答质量仍待更广泛的人工复核。
 
-## 源码入口
+[后端测试](backend/tests) · [Locust 压测脚本](loadtests/locustfile.py)
 
-- [问答路由与 API](backend/app/api/rag.py) · [自适应检索](backend/app/rag/optimized.py) · [结构化图查询](backend/app/rag/graph_ir.py)
-- [Vue 问答页面](frontend/src/views/ChatView.vue) · [引用与证据展示](frontend/src/components/RagAnswerView.vue)
-- [Redis 缓存](backend/app/services/cache.py) · [后端测试](backend/tests) · [压测脚本](loadtests/locustfile.py)
+<details>
+<summary>本地构建与数据依赖</summary>
 
-## 运行说明
+前端需要 Node.js 22.12+。在 `frontend/` 运行 `npm ci` 和 `npm run build`。
 
-仓库用于源码与功能展示。前端可用 Node.js 22.12+，在 `frontend/` 运行 `npm ci` 和 `npm run build`。后端依赖 Python 3.12 和 [Compose 数据库服务](compose.yaml)，配置项见 [.env.example](.env.example)。完整历史查询与问答需要自行准备授权数据、检索索引、本地模型权重及 LLM 配置。若需显示地图，可将有权使用的 GeoJSON 放在 `frontend/src/data/china-map.json`。
+后端使用 Python 3.12 与 Docker Compose。完整的历史查询和问答需要自行准备有权使用的数据、检索索引、本地模型权重及 LLM 配置。地图可使用放在 `frontend/src/data/china-map.json` 的授权 GeoJSON。
+
+[Compose 服务](compose.yaml) · [环境变量模板](.env.example)
+
+</details>

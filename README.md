@@ -1,70 +1,54 @@
-<h1 align="center">EduGraph</h1>
+<p align="center">
+  <img src="docs/evidence/portfolio/cover.png" alt="EduGraph · 高校知识图谱与可溯源问答" width="100%">
+</p>
 
-<p align="center"><strong>面向高校与历史录取数据的 Adaptive GraphRAG</strong></p>
-
-<p align="center">查高校、专业和历史录取，沿着答案中的引用核对原始记录。</p>
-
-<p align="center"><code>Vue 3</code> · <code>TypeScript</code> · <code>FastAPI</code> · <code>Neo4j</code> · <code>MySQL</code> · <code>Redis</code></p>
+<p align="center"><strong>高校知识图谱与可溯源问答</strong></p>
+<p align="center">从高校和专业检索，到历史录取与位次核对，每一步都能回到来源记录。</p>
 
 <p align="center">
-  <a href="#界面预览">界面预览</a> ·
-  <a href="#检索架构">检索架构</a> ·
+  <strong>2,889</strong> 所高校&emsp;·&emsp;
+  <strong>26,014</strong> 条专业开设实例&emsp;·&emsp;
+  <strong>449</strong> 张一分一段表&emsp;·&emsp;
+  <strong>67,267</strong> 条检索证据
+</p>
+
+<p align="center">
+  <a href="#界面预览">界面预览</a>&emsp;
+  <a href="#检索架构">检索架构</a>&emsp;
   <a href="#实测结果">实测结果</a>
 </p>
 
-<table>
-  <tr>
-    <td align="center" width="25%"><strong>2,889</strong><br>所高校</td>
-    <td align="center" width="25%"><strong>26,014</strong><br>条专业开设实例</td>
-    <td align="center" width="25%"><strong>449</strong><br>张一分一段表</td>
-    <td align="center" width="25%"><strong>67,267</strong><br>条检索证据</td>
-  </tr>
-</table>
-
 ## 界面预览
 
-点击截图查看原图。
+<p align="center">
+  <a href="docs/evidence/portfolio/home.png"><img src="docs/evidence/portfolio/home.png" alt="项目首页，包含高校与专业搜索入口" width="48%"></a>
+  &nbsp;
+  <a href="docs/evidence/portfolio/rag-evidence.png"><img src="docs/evidence/portfolio/rag-evidence.png" alt="GraphRAG 问答，通过引用打开高校所在地记录" width="48%"></a>
+  <br><sub>项目首页&emsp;·&emsp;GraphRAG 问答与引用</sub>
+</p>
 
-<table>
-  <tr>
-    <td align="center" valign="top" width="50%">
-      <a href="docs/evidence/portfolio/home.png"><img src="docs/evidence/portfolio/home.png" alt="EduGraph 首页与高校、专业搜索入口" width="100%"></a>
-      <br><strong>项目首页</strong> · 高校与专业入口
-    </td>
-    <td align="center" valign="top" width="50%">
-      <a href="docs/evidence/portfolio/rag-evidence.png"><img src="docs/evidence/portfolio/rag-evidence.png" alt="高校曾用名问答与地点来源抽屉" width="100%"></a>
-      <br><strong>GraphRAG 问答</strong> · 点击引用核对原文
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="top" width="50%">
-      <a href="docs/evidence/portfolio/universities.png"><img src="docs/evidence/portfolio/universities.png" alt="按名称、地区与属性筛选的高校目录" width="100%"></a>
-      <br><strong>高校检索</strong> · 地区与院校筛选
-    </td>
-    <td align="center" valign="top" width="50%">
-      <a href="docs/evidence/portfolio/graph.png"><img src="docs/evidence/portfolio/graph.png" alt="以北京大学为中心的高校与学科知识图谱" width="100%"></a>
-      <br><strong>知识图谱</strong> · 交互浏览节点与关系
-    </td>
-  </tr>
-  <tr>
-    <td align="center" valign="top" width="50%">
-      <a href="docs/evidence/portfolio/admissions.png"><img src="docs/evidence/portfolio/admissions.png" alt="深色模式下带筛选条件的历史录取分数表" width="100%"></a>
-      <br><strong>历史录取</strong> · 录取分数与位次
-    </td>
-    <td align="center" valign="top" width="50%">
-      <a href="docs/evidence/portfolio/score-distribution.png"><img src="docs/evidence/portfolio/score-distribution.png" alt="深色模式下的一分一段记录与分数分布柱状图" width="100%"></a>
-      <br><strong>一分一段表</strong> · 累计位次与分布图
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="docs/evidence/portfolio/universities.png"><img src="docs/evidence/portfolio/universities.png" alt="高校目录，支持按名称、地区与属性筛选" width="48%"></a>
+  &nbsp;
+  <a href="docs/evidence/portfolio/graph.png"><img src="docs/evidence/portfolio/graph.png" alt="以北京大学为中心的高校与学科知识图谱" width="48%"></a>
+  <br><sub>高校检索&emsp;·&emsp;知识图谱探索</sub>
+</p>
+
+<p align="center">
+  <a href="docs/evidence/portfolio/admissions.png"><img src="docs/evidence/portfolio/admissions.png" alt="历史录取分数表及筛选条件" width="48%"></a>
+  &nbsp;
+  <a href="docs/evidence/portfolio/score-distribution.png"><img src="docs/evidence/portfolio/score-distribution.png" alt="一分一段记录及分数分布柱状图" width="48%"></a>
+  <br><sub>历史录取&emsp;·&emsp;一分一段分布</sub>
+</p>
 
 ## 从问题到原始记录
 
-| 用户怎么问 | EduGraph 怎么查 |
-| --- | --- |
-| **华南工学院现在叫什么，在哪座城市？** | 用校史片段追溯到华南理工大学，再引用该校目录核对广州。答案保留两条引用及各自的来源归属。 |
-| **「交大」在哪？** | 展示候选并询问地区。补充「西安」后定位西安交通大学，再读取目录地点字段。 |
-| **2021 年天津中医药大学中医学录取记录里，643 分对应多少位次？** | 从本科批 A 段的专业开设实例进入录取记录，用同年、同生源地、同科类、同层次的一分一段原表查到累计位次 **5,330**。缺少同口径表时提示缺表。 |
+> **「华南工学院现在叫什么，在哪座城市？」**
+>
+> 校史片段将曾用名关联到华南理工大学，现校目录记录则支持「广州」。UI 逐条提供引用，方便分别核对校史和地点。
+
+- **简称消歧。** 问「交大在哪」时，系统会列出候选。补充「西安」后，才按西安交通大学的目录核对地点。
+- **历史位次核对。** 查询天津中医药大学中医学 2021 年在天津的本科批 A 段录取时，可从 **643 分**的录取记录跳到同科类、同层次的一分一段原表，核对累计位次 **5,330**。
 
 ## 检索架构
 
@@ -72,33 +56,26 @@
 flowchart TD
     Q["用户问题"] --> R["意图识别与实体定位"]
     R -->|"选校、录取、位次"| C["参数化 Cypher 与同口径表查询"]
-    R -->|"校史、地点、校内培养"| E["校史原文 + 实体归属 + 目录字段"]
-    R -->|"开放问答"| H["全文 + BGE 向量 + 图关系"]
+    R -->|"校史、地点、校内培养"| E["校史原文 · 实体归属 · 目录字段"]
+    R -->|"开放问答"| H["全文召回 · BGE 向量 · 图关系"]
     C --> A["带来源的结构化回答"]
     E --> A
-    H --> G["重排、生成与引用校验"]
+    H --> G["重排 · 生成 · 引用校验"]
     A --> U["SSE 问答 · 来源记录与子图"]
     G --> U
 ```
 
-| 设计 | 实现 |
-| --- | --- |
-| 查询条件与证据归属 | 地点和生源地独立解析。录取记录绑定到具体的专业开设实例，避免在同名专业间串用数据。校史反查核对更名、合并与源流关系，并单独引用现校目录。[图查询](backend/app/rag/graph_ir.py) · [地点与校史检索](backend/app/rag/school_location.py) |
-| 自适应路由与来源展示 | 结构化路径直接返回可查字段。开放问题结合全文、向量和图邻居证据。学校简介和本校培养资料分别取证，前端可从引用打开来源及子图。[检索服务](backend/app/rag/optimized.py) · [校内证据检索](backend/app/rag/school_program.py) · [问答界面](frontend/src/components/RagAnswerView.vue) |
-| 数据层与并发回源 | Neo4j 存图谱与检索索引，MySQL 存账号、收藏和搜索历史。Redis 管理会话、滑动窗口限流及 Cache Aside 缓存，利用 TTL 抖动和互斥回填控制并发回源。[缓存](backend/app/services/cache.py) · [限流](backend/app/services/limiter.py) |
+- **Adaptive GraphRAG。** 结构化查询直接返回可核对字段。开放问题合并全文、向量与图邻居证据，重排后生成回答并校验引用。 [检索服务](backend/app/rag/optimized.py) · [引用校验](backend/app/rag/grounding.py)
+- **按实体限定证据。** 校史反查校验更名、合并与源流关系。专业录取绑定到具体高校的开设实例，生源地与学校所在地分别解析。 [校史检索](backend/app/rag/school_location.py) · [图查询](backend/app/rag/graph_ir.py)
+- **服务分层。** Vue 3 与 TypeScript 展示回答和 ECharts 子图，FastAPI 通过 SSE 推送问答。Neo4j 保存图谱与索引，MySQL 保存账号与收藏，Redis 负责缓存、会话和限流。 [问答组件](frontend/src/components/RagAnswerView.vue) · [缓存与回源](backend/app/services/cache.py)
 
 ## 实测结果
 
-| 指标 | 结果 | 测试口径 |
-| --- | --- | --- |
-| Benchmark v3 检索回归 | **12/116 → 72/116 → 85/116 → 116/116** | 固定混合、自适应、校内联合检索、地点与校名改进。比较 116 道可比题的路由与必需证据，单列 4 道跨录取层次的标注案例。 |
-| 地点与校名新问法 | **11/27 → 27/27** | 新增城市、曾用名、简称和歧义场景。校史题核对校史与地点两类证据的归属。 |
-| 真实 SSE 问答复测 | **3/12 → 11/12** | 另一组 12 道冻结问法，检查关键内容与必要引用。同一组中云端生成从 **7 次降至 2 次**。 |
-| Redis 预热后的接口 P95 | **46.59 → 25.91 ms**<br>**42.72 → 25.18 ms** | Locust 本机两轮对照，单 FastAPI Worker、10 并发用户轮询四类接口，每轮约 30 秒。 |
+- **116/116 · 检索回归。** Benchmark v3 可比题严格通过数从固定混合的 12/116，经自适应检索和校内联合检索，提升到 116/116。判定同时检查路由与必需证据，4 道跨录取层次的标注案例单列。
+- **3/12 → 11/12 · 真实问答复测。** 另一组冻结问法检查 SSE 回答的关键内容与必要引用。云端生成从 7 次降至 2 次。仍有一道复合问题因截错专业名而漏引培养资料。
+- **46.59 → 25.91 ms · 缓存 P95。** 另一轮为 42.72 → 25.18 ms。Locust 本机使用单 FastAPI Worker，10 并发用户轮询四类接口，每轮约 30 秒。
 
-评测使用同一份本地历史快照对照。真实问答复测中剩余的一道失败案例是「先问课程，再问校情」的复合问法，系统截错专业名并漏引培养资料。开放问答质量仍待更广泛的人工复核。
-
-[后端测试](backend/tests) · [Locust 压测脚本](loadtests/locustfile.py)
+检索与问答对照使用同一份本地历史快照。地点和校名另测 27 道新问法，严格通过由 11/27 提升至 27/27。开放问答质量仍待更广泛的人工复核。 [后端测试](backend/tests) · [Locust 压测脚本](loadtests/locustfile.py)
 
 <details>
 <summary>本地构建与数据依赖</summary>

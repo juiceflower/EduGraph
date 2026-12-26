@@ -28,6 +28,7 @@ dist/
 /docs/evidence/*
 !/docs/evidence/portfolio/
 /docs/evidence/portfolio/*
+!/docs/evidence/portfolio/cover.png
 !/docs/evidence/portfolio/home.png
 !/docs/evidence/portfolio/rag-evidence.png
 !/docs/evidence/portfolio/universities.png

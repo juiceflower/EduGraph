@@ -24,6 +24,8 @@ dist/
 !/data/manifests/phase31-corpus.json
 !/data/manifests/legacy-20261207-v1-normalized.json
 /docs/*
+!/docs/ARCHITECTURE.md
+!/docs/EVALUATION.md
 !/docs/evidence/
 /docs/evidence/*
 !/docs/evidence/portfolio/

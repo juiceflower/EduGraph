@@ -34,6 +34,16 @@ from app.rag.grounding import (
 from app.rag.plan import STRATEGY_VERSION, allocate, make_plan
 from app.rag.presentation import evidence_text
 from app.rag.rewrite import HistoryTurn, rewrite_with_history
+from app.rag.school_location import (
+    AMBIGUOUS_ALIASES,
+    NAME_LOOKUP,
+    ambiguous_alias,
+    format_historical_location,
+    historical_candidates,
+    historical_subject,
+    plain_location,
+    retrieve_school_location,
+)
 from app.rag.school_program import format_school_program, program_request, retrieve_school_program
 from app.services.cache import query_hash
 
@@ -195,8 +205,14 @@ class RagService(Baseline):
             result["degraded_reasons"].append("generation_unavailable_evidence_only")
         meta = result["retrieval_trace"].get("graph_ir_meta", {})
         compound = result["retrieval_trace"].get("school_program")
+        location = result["retrieval_trace"].get("school_location")
         if compound:
             result["answer"] = format_school_program(result["evidence"], compound)
+            result["citations"] = citation_ids(
+                result["answer"], {e["evidence_id"] for e in result["evidence"]}
+            )
+        elif location and (location["history_name"] or location["alias"]):
+            result["answer"] = format_historical_location(result["evidence"], location)
             result["citations"] = citation_ids(
                 result["answer"], {e["evidence_id"] for e in result["evidence"]}
             )
@@ -257,6 +273,8 @@ class RagService(Baseline):
                 }.get(route.kind, "正在检索图谱子图与语义证据…")
                 if route.filters.get("school_program"):
                     stage_label = "正在分别核对学校简介、本校开设记录和专业培养原文…"
+                elif route.filters.get("school_location"):
+                    stage_label = "正在核对高校目录中的现校所在地和相关校史依据…"
                 yield {
                     "event": "stage",
                     "data": {
@@ -302,6 +320,11 @@ class RagService(Baseline):
                     yield {"event": "delta", "data": {"text": answer}}
                 elif compound := trace.get("school_program"):
                     answer = format_school_program([e.model_dump() for e in evidence], compound)
+                    yield {"event": "delta", "data": {"text": answer}}
+                elif (location := trace.get("school_location")) and (
+                    location["history_name"] or location["alias"]
+                ):
+                    answer = format_historical_location([e.model_dump() for e in evidence], location)
                     yield {"event": "delta", "data": {"text": answer}}
                 elif not evidence:
                     answer = (
@@ -494,6 +517,35 @@ class RagService(Baseline):
         canonical["grounded_via"] = "text_to_entity_hop"
         return canonical, bridge_chunks.get(best_id, [])[:2], probe_phrase
 
+    async def _route_ambiguous_alias(self, alias: str, query: str) -> Route:
+        rows = await self.repo._read(
+            """
+            MATCH (u:University) WHERE u.name IN $names
+            RETURN u{.entity_id,.name,.type,.province_name,.city_name} AS school
+            ORDER BY u.name LIMIT 6
+            """,
+            {"names": list(AMBIGUOUS_ALIASES[alias])},
+        )
+        candidates = [row["school"] for row in rows]
+        matched = []
+        for school in candidates:
+            province = school.get("province_name") or ""
+            city = (school.get("city_name") or "").removeprefix(province).rstrip("市")
+            if any(name and name in query for name in (province, city)):
+                matched.append(school)
+        if len(matched) == 1:
+            return Route(
+                kind="entity_lookup",
+                entities=matched,
+                filters={"school_location": True, "location_alias": alias},
+                reason="简称有多个候选，按问题中的地点限定高校",
+            )
+        return Route(
+            kind="clarify",
+            entities=matched or candidates,
+            reason=f"“{alias}”有多个候选高校，请补充省市或直接选择学校全称。",
+        )
+
     async def _route(self, query):
         # 1. 硬性产品边界：不能用历史资料预测当前录取概率。
         if re.search(
@@ -510,7 +562,8 @@ class RagService(Baseline):
                 kind="insufficient_evidence",
                 reason="可前往“录取数据 → 一分一段”浏览整张表。通过问答查位次时，请填写生源省份、年份、考生类别、层次和分数。",
             )
-        if not any(word in query for word in DOMAIN_KEYWORDS):
+        old_name = historical_subject(query)
+        if not old_name and not any(word in query for word in DOMAIN_KEYWORDS):
             return Route(
                 kind="clarify",
                 reason="我主要回答高校、专业、学科、历史录取和一分一段相关问题。请写出学校、专业或筛选条件。",
@@ -521,7 +574,33 @@ class RagService(Baseline):
             "MATCH (u:University) WHERE $q CONTAINS u.name RETURN u.name AS name ORDER BY size(u.name) DESC LIMIT 20",
             {"q": query},
         )
-        expanded, _ = expand_university_aliases(query, [row["name"] for row in explicit])
+        explicit_names = [row["name"] for row in explicit]
+        if old_name and not any(w in query for w in ("分数", "录取", "位次", "一分一段")):
+            matches = await historical_candidates(
+                self.repo,
+                old_name,
+                self.s.data_version,
+                [name for name in explicit_names if name not in old_name],
+            )
+            if not matches:
+                return Route(
+                    kind="clarify",
+                    reason=f"现有校史资料还不足以确认“{old_name}”对应的现校名，请补充旧校名全称、年代或省市。",
+                )
+            return Route(
+                kind="entity_lookup",
+                entities=[item["school"] for item in matches[:4]],
+                filters={
+                    "school_location": True,
+                    "history_name": old_name,
+                    "history_count": len(matches),
+                    "history_matches": matches[:4],
+                },
+                reason="核对历史名称与现校关系，并读取各现校的所在地",
+            )
+        if not explicit_names and (alias := ambiguous_alias(query)):
+            return await self._route_ambiguous_alias(alias, query)
+        expanded, applied_aliases = expand_university_aliases(query, explicit_names)
         # 图查询解析保留原始“院校最低分”与“专业最低分”口径。
         score_query = expanded
         for word in ("最低分", "录取成绩", "投档分", "录取最低成绩"):
@@ -555,9 +634,16 @@ class RagService(Baseline):
             return Route(kind="clarify", entities=schools, reason="一次最多比较4个明确实体，请缩小范围")
 
         # 4. Text → Entity → Graph 两阶段接地：未匹配到现校名时，若含曾用名/历史校名线索则从简介反查
-        if not schools and (
-            any(w in expanded for w in ("前身", "原名", "曾用名", "合并组建"))
-            or (route.kind == "clarify" and re.search(r"[\u4e00-\u9fff]{2,20}(?:大学|学院|学校)", expanded))
+        if (
+            not schools
+            and not plain_location(expanded)
+            and (
+                any(w in expanded for w in ("前身", "原名", "曾用名", "合并组建"))
+                or (
+                    route.kind == "clarify"
+                    and re.search(r"[\u4e00-\u9fff]{2,20}(?:大学|学院|学校)", expanded)
+                )
+            )
         ):
             canonical, bridge_ids, phrase = await self._ground_implicit_entity(expanded)
             if canonical:
@@ -618,6 +704,17 @@ class RagService(Baseline):
                     filters={"school_program": compound},
                     reason="分别检索学校简介和经该校开设关系核验的专业培养原文",
                 )
+
+        if plain_location(query) or (applied_aliases and NAME_LOOKUP.search(query)):
+            if not schools:
+                return Route(kind="clarify", reason="请提供高校全称或明确的常用简称，再核对学校所在地。")
+            alias = applied_aliases[0]["alias"] if len(applied_aliases) == 1 and len(schools) == 1 else None
+            return Route(
+                kind="entity_lookup",
+                entities=schools,
+                filters={"school_location": True, "location_alias": alias},
+                reason="按已识别高校的目录记录查询所在地",
+            )
 
         # 7. 精细化常规意图修正（修补“在哪个城市”等历史漏判）
         if route.kind not in ("score_lookup", "clarify", "insufficient_evidence"):
@@ -998,6 +1095,29 @@ class RagService(Baseline):
             trace["stages"]["final_evidence"] = [item.evidence_id for item in selected]
             if not meta["program"]:
                 trace["degraded_reasons"].append("missing_school_offering_description")
+            return selected, trace
+
+        if "school_location" in plan.channels:
+            gstart = time.perf_counter()
+            selected, sg, meta = await retrieve_school_location(
+                self.repo, route.entities, route.filters, self.s.data_version
+            )
+            channels = ["school_location"]
+            if meta["history_name"]:
+                channels.append("historical_intro")
+            elif plan.ppr_subgraph and not meta["alias"]:
+                # 单校目录问答继续支持原有邻居探索。图排序只影响展示，不影响地点证据。
+                ranking = {"use_ppr": False} if plan.graph_neighbor_rank == "hop" else {}
+                sg, _ = await self.graph_engine.extract_subgraph_ppr(route.entities, query, **ranking)
+                channels.append("ppr_subgraph")
+            trace.update(
+                subgraph=sg,
+                school_location=meta,
+                graph_expansions=1,
+                graph_ms=(time.perf_counter() - gstart) * 1000,
+                channels=channels,
+            )
+            trace["stages"]["final_evidence"] = [item.evidence_id for item in selected]
             return selected, trace
 
         # 1. 受控多跳图 IR 与一分一段联动执行

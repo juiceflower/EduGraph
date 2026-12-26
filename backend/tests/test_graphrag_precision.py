@@ -5,6 +5,7 @@ import json
 import pytest
 
 from app.rag.contracts import Evidence, Route
+from app.rag.graph_ir import parse_graph_ir
 from app.rag.grounding import missing_facet_queries
 
 
@@ -35,6 +36,26 @@ async def test_school_location_and_score_origin_are_distinct(resources):
         assert score["province_name"] == "安徽" and score["scope"] == "school"
         assert score["year"] == 2022 and score["category"] == "理科"
         assert 500 <= score["score"] <= 700 and score["source_record_id"]
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("2021年生源地为江西，湖南工业大学印刷工程专业最低分？", "江西"),
+        ("2021年湖南工业大学印刷工程在江西的专业最低分？", "江西"),
+        ("2021年湖南工业大学印刷工程专业最低分？", None),
+    ],
+)
+def test_major_score_uses_admission_origin_outside_school_name(question, expected):
+    entities = [
+        {"type": "University", "name": "湖南工业大学", "entity_id": "university"},
+        {"type": "MajorConcept", "name": "印刷工程", "entity_id": "major"},
+        {"type": "Province", "name": "湖南", "entity_id": "hunan"},
+        {"type": "Province", "name": "江西", "entity_id": "jiangxi"},
+    ]
+    result = parse_graph_ir(question, entities if "江西" in question else entities[:-1])
+    assert result is not None and result.operation == "major_score_lookup"
+    assert result.score_province_name == expected
 
 
 async def test_major_threshold_is_tied_to_offering_record(resources):

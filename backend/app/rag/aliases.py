@@ -31,6 +31,7 @@ UNIVERSITY_ALIASES: dict[str, str] = {
     "北林": "北京林业大学",
     "北交大": "北京交通大学",
     "南开": "南开大学",
+    "南邮": "南京邮电大学",
     "天大": "天津大学",
     "同济": "同济大学",
     "华师大": "华东师范大学",
@@ -148,6 +149,7 @@ SHORT_GUARDED_ALIASES = {
     "交大",
     "科大",
     "华工",
+    "南邮",
     "大工",
     "中南",
 }
@@ -220,7 +222,7 @@ def expand_university_aliases(query: str, explicit_names: list[str]) -> tuple[st
             # 完整校名与常见非校名词组已提前保护；此处防止简称嵌在另一未知中文词中间，
             # 允许位于句首、自然边界或完整提问动词之后，且后面不紧跟“学”字。
             boundary_ok = re.compile(
-                rf"(^|(?:先说|说说|讲讲|聊聊|了解|关于)|[\s，,。？！?、：:与和及跟对比查问看介绍的在向给让把将])"
+                rf"""(^|(?:先说|说说|讲讲|聊聊|了解|关于)|[\s“「『"‘，,。？！?、：:与和及跟对比查问看介绍的在向给让把将])"""
                 rf"{re.escape(alias)}(?!学)"
             )
             expanded, count = boundary_ok.subn(lambda match, name=full_name: match[1] + name, expanded)

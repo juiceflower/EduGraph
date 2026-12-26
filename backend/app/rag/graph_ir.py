@@ -386,6 +386,10 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
             for w in ("专业分数", "专业录取", "专业最低分", "专业位次", "分数", "最低分", "录取线")
         )
     ):
+        # 生源省优先取明确口径。院校名称带省名时，不能把办学地点当成报考省份。
+        admission_text = normalized.replace(normalize_province_names(universities[0]["name"]), "")
+        mentioned = [province for province in provinces if province["name"] in admission_text]
+        province = source_province or (mentioned[0] if len(mentioned) == 1 else None)
         return GraphQueryIR(
             operation="major_score_lookup",
             university_ids=[universities[0]["entity_id"]],
@@ -393,8 +397,8 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
             major_concept_id=major_concept_id,
             major_offering_id=major_offering_id,
             major_name=majors[0]["name"],
-            score_province_id=provinces[0]["entity_id"] if provinces else None,
-            score_province_name=provinces[0]["name"] if provinces else None,
+            score_province_id=province["entity_id"] if province else None,
+            score_province_name=province["name"] if province else None,
             year=year,
             category=category,
             batch=batch,
@@ -1279,9 +1283,9 @@ class GraphReasoningEngine:
             # 消融只替换排序，关系白名单、两跳边界与文本预算保持一致。
             return (-ppr_scores.get(nid, 0.0) if use_ppr else float(nid not in direct_ids), nid)
 
-        ranked_ids = sorted(
-            node_info.keys(), key=lambda nid: (nid not in seed_ids, *neighbor_order(nid))
-        )[:max_nodes]
+        ranked_ids = sorted(node_info.keys(), key=lambda nid: (nid not in seed_ids, *neighbor_order(nid)))[
+            :max_nodes
+        ]
         kept = set(ranked_ids)
         sg = SubgraphAccumulator(max_nodes=max_nodes, max_edges=120)
         for nid in ranked_ids:

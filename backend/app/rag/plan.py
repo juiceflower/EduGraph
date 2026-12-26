@@ -6,14 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.rag.contracts import Route
 
-STRATEGY_VERSION = "graphrag-v5-school-program-evidence"
-ALIASES = {
-    "北大": {"name": "北京大学", "source": "https://news.pku.edu.cn/info/5111/779361.htm"},
-    "清华": {
-        "name": "清华大学",
-        "source": "https://www.moe.gov.cn/srcsite/A02/zfs_gdxxzc/201409/t20140905_182102.html",
-    },
-}
+STRATEGY_VERSION = "graphrag-v6-school-location-evidence"
 
 
 class RetrievalPlan(BaseModel):
@@ -66,6 +59,8 @@ def make_plan(query: str, route: Route, mode="adaptive", **overrides):
         channels = ["structured", "text", "graph_compare"] if len(schools) >= 2 else ["structured", "text"]
     if route.filters.get("school_program"):
         channels = ["school_program"]
+    if route.filters.get("school_location"):
+        channels = ["school_location"]
     if mode == "vector":
         channels = ["text"]
     if mode == "fixed":

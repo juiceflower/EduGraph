@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -89,6 +90,17 @@ class Settings(BaseSettings):
     rag_llm_call_budget: int = Field(200, ge=1, le=1000)
     rag_output_tokens: int = Field(512, ge=64, le=1000)
     rag_assist_router_enabled: bool = False
+    rag_search_timeout: float = Field(5, gt=0, le=15)
+    rag_vector_timeout: float = Field(8, gt=0, le=20)
+    rag_rerank_timeout: float = Field(3, gt=0, le=10)
+    rag_breaker_failures: int = Field(3, ge=1, le=20)
+    rag_breaker_cooldown: float = Field(20, gt=0, le=300)
+    rag_memory_ttl: int = Field(7200, ge=60, le=86400)
+    rag_memory_namespace: str = Field("eg:v1:rag-memory", pattern=r"^[A-Za-z0-9:_-]{1,100}$")
+    rag_catalog_enabled: bool = True
+    rag_catalog_index: Path = PROJECT_ROOT / "data/retrieval/catalog-v8.sqlite3"
+    rag_catalog_ranker: Literal["auto", "lexical", "bge", "qwen"] = "auto"
+    rag_catalog_qwen_path: Path = PROJECT_ROOT / "data/models/qwen3-reranker-0.6b-e61197e"
 
     @model_validator(mode="after")
     def lock_covers_origin_timeout(self):

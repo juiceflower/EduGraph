@@ -3,10 +3,14 @@
 import re
 
 from app.rag.contracts import Evidence
+from app.rag.school_location import HISTORICAL_PLACE
 
 FACET_KEYWORDS: dict[str, tuple[str, ...]] = {
     "location": ("在哪", "城市", "省份", "地点", "地域", "地址", "坐落", "地处", "位置"),
-    "history": ("历史", "沿革", "前身", "发展", "建校", "创办", "合并", "更名", "原名"),
+    "history": (
+        "校史", "历史", "沿革", "前身", "发展", "建校", "创办", "合并", "更名", "原名",
+        "起点", "源头", "渊源", "创建", "筹建", "最早使用", "早期叫",
+    ),
     "profile": ("特色", "定位", "办学", "侧重", "优势", "简介", "概况", "培养", "科研", "师资"),
     "discipline": ("学科", "大类", "小类", "隶属", "层级", "重点学科"),
     "major": ("专业", "开设", "学位", "学制", "课程"),
@@ -25,6 +29,8 @@ FACET_QUERY_HINTS: dict[str, str] = {
 
 def detect_facets(query: str) -> list[str]:
     found = [facet for facet, words in FACET_KEYWORDS.items() if any(w in query for w in words)]
+    if HISTORICAL_PLACE.search(query) and not any(word in query for word in ("特色", "定位", "概况", "优势")):
+        found = [facet for facet in found if facet != "profile"]
     return found or ["profile"]
 
 
@@ -35,7 +41,7 @@ def build_subqueries(query: str, entities: list[dict], facets: list[str]) -> lis
         return [{"entity_id": None, "entity_name": None, "facet": facets[0], "subquery": query}]
     subqueries: list[dict] = []
     for ent in targets:
-        for facet in facets[:3]:
+        for facet in facets:
             hint = FACET_QUERY_HINTS.get(facet, "")
             subqueries.append(
                 {
@@ -50,13 +56,13 @@ def build_subqueries(query: str, entities: list[dict], facets: list[str]) -> lis
 
 def _evidence_matches_facet(ev: Evidence, facet: str) -> bool:
     if facet == "location":
-        return ev.field_path in ("properties", "LOCATED_IN") or any(
-            w in ev.text for w in ("位于", "坐落", "省", "市", "地址", "province_name", "city_name")
+        return ev.field_path == "LOCATED_IN" or any(
+            w in ev.text for w in ("位于", "坐落", "地处", "地址", "初创于", "迁址", "province_name", "city_name")
         )
     if facet == "discipline":
         return (
-            ev.source_kind == "graph"
-            or ev.field_path in ("relationship", "HAS_DISCIPLINE", "discipline_path")
+            ev.field_path in ("HAS_DISCIPLINE", "discipline_path")
+            or (ev.field_path == "relationship" and ("HAS_DISCIPLINE" in ev.text or "BELONGS_TO" in ev.text))
             or "学科" in ev.text
         )
     if facet == "major":
@@ -64,8 +70,10 @@ def _evidence_matches_facet(ev: Evidence, facet: str) -> bool:
     if facet == "score":
         return ev.field_path in ("lowScore", "major_score", "fractional")
     if facet == "history":
-        return any(w in ev.text for w in ("始建", "创办", "创建", "成立", "前身", "更名", "合并", "发端"))
-    return ev.field_path in ("intro", "description", "community_summary")
+        return any(w in ev.text for w in ("始建", "创办", "建于", "初创", "创建", "成立", "前身", "更名", "合并", "发端"))
+    return ev.field_path in ("intro", "description", "community_summary") and any(
+        w in ev.text for w in ("特色", "办学", "培养", "定位", "坚持", "侧重", "科研", "学科", "教育", "师资", "研究")
+    )
 
 
 def missing_facet_queries(
@@ -86,6 +94,22 @@ def missing_facet_queries(
 
 def facet_supported(evidence: Evidence, facet: str) -> bool:
     return _evidence_matches_facet(evidence, facet)
+
+
+def facet_coverage(query: str, entities: list[dict], facets: list[str], selected: list[Evidence]) -> list[dict]:
+    """Satisfying a slot requires evidence for its entity and facet in the final context."""
+    slots = build_subqueries(query, entities, facets)
+    return [
+        {
+            **slot,
+            "evidence_ids": [
+                item.evidence_id for item in selected
+                if (slot["entity_id"] is None or item.entity_id == slot["entity_id"])
+                and facet_supported(item, slot["facet"])
+            ],
+        }
+        for slot in slots
+    ]
 
 
 def allocate_faceted(

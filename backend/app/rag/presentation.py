@@ -94,6 +94,7 @@ def evidence_text(evidence, filters=None):
         return (
             f"专业：{value.get('major_name')}；年份：{value.get('year')}；生源地：{value.get('province_name') or '未记录'}；"
             f"类别：{value.get('category')}；批次：{value.get('batch')}；"
+            f"招生类型：{value.get('enrollment_type') or '未记录'}；"
             f"最低分：{value.get('score') if value.get('score') is not None else '未记录'}；"
             f"最低位次：{value.get('rank') if value.get('rank') is not None else '未记录'}"
         )

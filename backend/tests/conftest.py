@@ -14,6 +14,7 @@ async def isolated_redis_namespaces():
     os.environ["EG_CACHE_NAMESPACE"] = prefix + ":cache:c2"
     os.environ["EG_RATE_LIMIT_NAMESPACE"] = prefix + ":ratelimit"
     os.environ["EG_RAG_CACHE_NAMESPACE"] = prefix + ":rag:c1"
+    os.environ["EG_RAG_MEMORY_NAMESPACE"] = prefix + ":memory"
     get_settings.cache_clear()
     yield
     cleanup = Resources(get_settings())

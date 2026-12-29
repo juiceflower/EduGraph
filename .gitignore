@@ -23,6 +23,7 @@ dist/
 !/data/manifests/phase3-corpus.json
 !/data/manifests/phase31-corpus.json
 !/data/manifests/legacy-20261207-v1-normalized.json
+!/data/manifests/catalog-v8-ranker.json
 /docs/*
 !/docs/ARCHITECTURE.md
 !/docs/EVALUATION.md
@@ -42,6 +43,20 @@ dist/
 !/eval/phase31/
 /eval/phase31/*
 !/eval/phase31/common.py
+!/eval/reliability/
+/eval/reliability/*
+!/eval/reliability/benchmark.json
+!/eval/reliability/benchmark.sha256
+!/eval/reliability/confirmation.json
+!/eval/reliability/confirmation.sha256
+!/eval/reliability/run.py
+!/eval/discovery/
+/eval/discovery/*
+!/eval/discovery/questions.json
+!/eval/discovery/questions.sha256
+!/eval/discovery/confirmation.json
+!/eval/discovery/confirmation.sha256
+!/eval/discovery/run.py
 /scripts/*
 !/scripts/dev.ps1
 !/scripts/init_local.py
@@ -51,6 +66,7 @@ dist/
 !/scripts/import_admissions.py
 !/scripts/prepare_phase3_models.py
 !/scripts/build_phase3_kb.py
+!/scripts/build_content_index.py
 /frontend/src/data/china-map.json
 .runtime/
 *.log

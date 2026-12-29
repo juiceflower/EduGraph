@@ -94,6 +94,11 @@ async def test_real_missing_concept_provenance_is_explicitly_derived(resources):
 
 
 async def test_generation_timeout_returns_only_selected_evidence(resources, monkeypatch):
+    from pydantic import SecretStr
+
+    resources.rag.s = resources.rag.s.model_copy(update={
+        "llm_base_url": "https://unit.invalid", "llm_model": "unit", "llm_api_key": SecretStr("unit-only"),
+    })
     async def unavailable(*args, **kwargs):
         raise httpx.ReadTimeout("explicit failure stub")
 
@@ -107,6 +112,11 @@ async def test_generation_timeout_returns_only_selected_evidence(resources, monk
 
 
 async def test_budget_does_not_trigger_hidden_generation_retry(resources):
+    from pydantic import SecretStr
+
+    resources.rag.s = resources.rag.s.model_copy(update={
+        "llm_base_url": "https://unit.invalid", "llm_model": "unit", "llm_api_key": SecretStr("unit-only"),
+    })
     resources.rag.usage["calls"] = resources.settings.rag_llm_call_budget
     with pytest.raises(HTTPException) as error:
         await resources.rag.generate("介绍学校甲", [example()])

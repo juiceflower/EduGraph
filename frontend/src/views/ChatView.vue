@@ -19,6 +19,11 @@ const status = ref<RagStatus>(),
   composer = ref<HTMLTextAreaElement>(),
   contextError = ref(''),
   confirmClear = ref(false)
+const memoryMinutes = computed(() => Math.round((status.value?.memory_ttl_seconds ?? 7200) / 60))
+
+async function clearConversation() {
+  if (await chat.clear()) confirmClear.value = false
+}
 
 // 多跳选校快捷构造器状态
 const hopProvince = ref('江苏')
@@ -255,10 +260,10 @@ onBeforeUnmount(() => {
       <div>
         <p class="eyebrow">GRAPHRAG 2.0 · MULTI-HOP · VERIFY</p>
         <h1>图谱多跳推理，让答案有据且可视。</h1>
-        <p>支持多跳选校、跨校集合对比、曾用名反查、一分一段位次联动、流式生成与证据子图可视化。</p>
+        <p>支持多跳选校、跨校对比、曾用名反查和历史位次查询。点击引用可核对记录与原文。</p>
       </div>
-      <el-button v-if="chat.turns.length" :disabled="chat.pending" @click="confirmClear = true">
-        清空本页记录
+      <el-button v-if="chat.turns.length || chat.hasConversation" :disabled="chat.pending" @click="confirmClear = true">
+        清空对话
       </el-button>
     </header>
 
@@ -266,9 +271,9 @@ onBeforeUnmount(() => {
       <span class="live-dot"></span>
       <template v-if="status && !statusError">
         {{
-          status.indexes_ready && status.local_models_present && status.semantic_configured
-            ? 'GraphRAG 多跳推理、本地向量与流式生成已就绪'
-            : '基础图谱问答可用，部分语义生成能力可能受限'
+          status.indexes_ready && status.local_models_present
+            ? '图谱与混合检索已就绪'
+            : '部分检索能力受限，可核对仍可用的历史资料'
         }}
         <span>· {{ status.evidence_count.toLocaleString() }} 条文本证据 · 142万图谱节点 · 449张一分一段表</span>
       </template>
@@ -287,7 +292,7 @@ onBeforeUnmount(() => {
             <h2>从一个多跳或对比问题开始</h2>
             <p>
               可直接点击下方示例或使用右侧<strong>多跳选校 / 一分一段联动</strong>快捷构造器，<br />
-              回答实时流式呈现，并同步画出本次命中的图谱推理子图。
+              查询时可查看检索进度和图谱子图，答案在核验完成后显示。
             </p>
           </div>
           <div class="starter-grid">
@@ -330,10 +335,6 @@ onBeforeUnmount(() => {
             <p v-if="turn.rewrittenQuery" class="rewrite-pill">
               已结合上文实体改写为：<strong>{{ turn.rewrittenQuery }}</strong>
             </p>
-            <div v-if="turn.streamText" class="answer-prose live-stream-text">
-              <small>正在生成，引用校验进行中</small>
-              <div>{{ turn.streamText }}</div>
-            </div>
             <SubgraphView
               v-if="turn.liveSubgraph && turn.liveSubgraph.nodes.length > 0"
               :subgraph="turn.liveSubgraph"
@@ -455,30 +456,25 @@ onBeforeUnmount(() => {
           <span>Enter 发送 · Shift + Enter 换行 <small>{{ chat.draft.length }} / 300</small></span>
           <label class="multiturn-toggle">
             <input v-model="chat.multiTurn" type="checkbox" :disabled="chat.pending" />
-            <span>多轮指代关联</span>
+            <span>启用会话记忆</span>
           </label>
         </div>
         <button v-if="!auth.user" type="button" class="primary-button" @click="login">登录后提问 ↗</button>
         <button v-else type="submit" class="primary-button" :disabled="!valid || chat.pending">
-          {{ chat.pending ? '正在流式推理…' : '发送问题 ↑' }}
+          {{ chat.pending ? '正在处理…' : '发送问题 ↑' }}
         </button>
       </div>
       <p>
-        支持多轮实体指代改写（仅存于当前浏览器内存，刷新清空）；所有回答基于历史资料并附带可核验引用与图谱子图。
+        会话记忆保存上一轮已核对的实体，供追问时使用，保留 {{ memoryMinutes }} 分钟。历史资料以引用为准。
       </p>
     </form>
 
-    <el-dialog v-model="confirmClear" title="清空本页问答记录？" width="min(420px, 92vw)">
-      <p>仅清空当前浏览器内存中的问答，不影响收藏或搜索历史。</p>
+    <el-dialog v-model="confirmClear" title="清空当前对话？" width="min(420px, 92vw)">
+      <p>将清空本页问答和服务端保存的本对话实体记忆。</p>
+      <p v-if="chat.clearError" role="alert">{{ chat.clearError }}</p>
       <template #footer>
-        <el-button @click="confirmClear = false">保留记录</el-button>
-        <el-button
-          type="primary"
-          @click="
-            chat.clear();
-            confirmClear = false
-          "
-        >
+        <el-button :disabled="chat.clearing" @click="confirmClear = false">保留记录</el-button>
+        <el-button type="primary" :loading="chat.clearing" @click="clearConversation">
           确认清空
         </el-button>
       </template>

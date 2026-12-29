@@ -15,14 +15,17 @@ class LocalModels:
         self.metadata = {}
 
     async def _thread(self, function):
-        async with self.gate:
-            # 请求被取消也必须等待正在运行的线程结束，避免过早释放显存并发槽。
-            task = asyncio.create_task(asyncio.to_thread(function))
-            try:
-                return await asyncio.shield(task)
-            except asyncio.CancelledError:
-                await task
-                raise
+        await self.gate.acquire()
+        task = asyncio.create_task(asyncio.to_thread(function))
+
+        def release_when_finished(done):
+            # 请求可以按时返回。正在运行的线程继续持有 GPU 槽，直到真正退出。
+            self.gate.release()
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(release_when_finished)
+        return await asyncio.shield(task)
 
     async def load_encoder(self):
         if self.encoder is not None:
@@ -187,10 +190,9 @@ class LocalModels:
         return await self._thread(predict)
 
     async def close(self):
-        if self.encoder is None:
-            return
-
         def release():
+            if self.encoder is None and self.reranker is None:
+                return
             import torch
 
             self.encoder = self.reranker = None

@@ -5,6 +5,9 @@ import type { Entity } from './api'
 export interface Evidence {
   evidence_id:string; entity_id:string; entity_type:string; title:string; text:string
   source_record_id:string; field_path:string; data_version:string; source_url:string|null; source_kind:string
+  source_records?:Array<{role:string; record_id:string; source_record_id:string|null}>
+  source_scope?:'shared'|'school_attributed'|'catalog_entry'|null
+  document_id?:string|null; source_start?:number|null; source_end?:number|null
 }
 export interface SubgraphNode {
   id:string; name:string; type:string; role:string; score?:number
@@ -17,9 +20,11 @@ export interface SubgraphData {
   stats:{node_count:number; edge_count:number; ppr_applied?:boolean}
 }
 export interface GroundingInfo {
-  checked_claims:number; supported_claims:number; support_ratio:number
-  flagged_claims:Array<{claim:string; citations:string[]; overlap:number; missing_numbers:string[]}>
+  method:'source_spans'|'record_query'|'abstained'
+  checked_claims:number; supported_claims:number; support_ratio:number|null
+  spans?:Array<{evidence_id:string; start:number; end:number; source_record_id:string}>
 }
+export interface ChannelRun {channel:string; status:'ok'|'empty'|'timeout'|'error'|'circuit_open'; elapsed_ms:number}
 export interface GraphConditions {
   operation: string
   province_name?: string
@@ -32,6 +37,7 @@ export interface GraphConditions {
   category?: string
   degree?: string
   batch?: string
+  enrollment_type?: string
   score_scope?: 'school' | 'major'
   score_exact?: number
   score_min?: number
@@ -46,23 +52,26 @@ export interface RagAnswer {
 export interface RagStatus {
   structured_available:boolean; semantic_configured:boolean; indexes_ready:boolean
   local_models_present:boolean; evidence_count:number; context_mode:string; notice:string; features?:string[]
+  memory_ttl_seconds?:number
+  catalog_index_ready?:boolean
 }
 export interface ChatFailure {message:string; retryable:boolean; retryAt:number; requestId?:string; login?:boolean}
 export interface ChatTurn {
   id:string; question:string; context?:{entity_id:string;name:string;type:string}
   status:'pending'|'streaming'|'answered'|'failed'; started:number
-  stageLabel?:string; rewrittenQuery?:string; streamText?:string
+  stageLabel?:string; rewrittenQuery?:string
   liveSubgraph?:SubgraphData; liveEvidence?:Evidence[]
   result?:RagAnswer; error?:ChatFailure
 }
 
 export const starters=[
+  {label:'按学习兴趣找专业',question:'我想学无人机飞行控制，广东有哪些高职专业有相关培养内容？',hint:'从培养原文反查专业与开设院校'},
   {label:'多跳图谱选校',question:'江苏省有哪些211高校开设国际经济与贸易专业？',hint:'跨省市、层次与专业的多跳图推理'},
   {label:'一分一段联动',question:'2023年北京本科综合600分一分一段对应什么历史位次和同位次高校？',hint:'历史位次换算并联动同位次附近高校记录'},
   {label:'跨校图谱对比',question:'对比北京大学和清华大学的共同学科与差异专业。',hint:'图谱集合交集/差异 + 可视化共同节点子图'},
   {label:'曾用名两跳反查',question:'不记得现在的校名了：前身叫江西冶金学院的学校，历史资料能说明什么办学定位？',hint:'Text→Entity→Graph 两阶段隐式实体接地'},
   {label:'宏观社区汇总',question:'统计江苏省高校的层次与学科分布概况。',hint:'基于全量图谱的省级高校与学科社区聚合'},
-  {label:'简介语义问答',question:'请根据历史简介，用三点简要介绍北京大学的办学特色。',hint:'实体索引精确检索 + PPR子图 + 流式带引用回答'},
+  {label:'简介语义问答',question:'请根据历史简介，用三点简要介绍北京大学的办学特色。',hint:'按学校召回简介，点引用核对原文'},
 ]
 
 /** 对429区分限流和进程预算；不自动重试可能已计费的请求。 */

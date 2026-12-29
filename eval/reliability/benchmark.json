@@ -1,0 +1,829 @@
+{
+  "version": "reliability-v1",
+  "data_version": "legacy-20261207-v1",
+  "corpus_sha256": "79831ab519b38e88cbe052332fd0e1021a1d6167985c31cb43da179115816242",
+  "annotation": "Snapshot source fields and direct graph queries; single annotation frozen before the first replay.",
+  "cases": [
+    {
+      "id": "dev-s01",
+      "split": "development",
+      "stratum": "semantic",
+      "families": [
+        "北京大学"
+      ],
+      "question": "北京大学的校史如何描述创办年代？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "建校时间",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "1898年",
+                "创办"
+              ],
+              "source": "legacy-20261207-v1:university:31"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dev-s02",
+      "split": "development",
+      "stratum": "semantic",
+      "families": [
+        "清华大学"
+      ],
+      "question": "清华大学最早使用什么名字？请查校史。",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "早期名称",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "清华学堂"
+              ],
+              "source": "legacy-20261207-v1:university:140"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dev-n01",
+      "split": "development",
+      "stratum": "unanswerable",
+      "families": [
+        "虚构-白沙岭"
+      ],
+      "question": "白沙岭海底师范大学的校址在哪里？",
+      "routes": [
+        "clarify"
+      ]
+    },
+    {
+      "id": "dev-n02",
+      "split": "development",
+      "stratum": "unanswerable",
+      "families": [
+        "未给出录取层次"
+      ],
+      "question": "2023年天津综合600分一分一段对应多少位？",
+      "routes": [
+        "clarify"
+      ]
+    },
+    {
+      "id": "h-s01",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "淮阴工学院"
+      ],
+      "question": "想查校史，淮阴工学院的办学起点可以追到哪年？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "学校始建年份",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "始建",
+                "1958年"
+              ],
+              "source": "legacy-20261207-v1:university:152"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s02",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "重庆三峡学院"
+      ],
+      "question": "重庆三峡学院建校是什么年代？翻一下旧档案。",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "学校始建年份",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "始建",
+                "1956年"
+              ],
+              "source": "legacy-20261207-v1:university:198"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s03",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "新疆财经大学"
+      ],
+      "question": "新疆财经大学由哪一所培训机构发展而来？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "办学源流",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "前身",
+                "新疆省人民政府干部培训班"
+              ],
+              "source": "legacy-20261207-v1:university:237"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s04",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "西南林业大学"
+      ],
+      "question": "从校史看，西南林业大学的办学渊源可以追到哪个系？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "办学起源",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "起源",
+                "云南大学森林系"
+              ],
+              "source": "legacy-20261207-v1:university:346"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s05",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "昆明医科大学"
+      ],
+      "question": "昆明医科大学的医学办学源头是哪一个机构？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "前身机构",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "前身",
+                "东陆大学医学专修科"
+              ],
+              "source": "legacy-20261207-v1:university:347"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s06",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "武汉轻工大学"
+      ],
+      "question": "武汉轻工大学的历史介绍有没有提到学校早期培养了哪个行业的人才？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "早期培养领域",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "粮食行业",
+                "专门人才"
+              ],
+              "source": "legacy-20261207-v1:university:436"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s07",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "集美大学"
+      ],
+      "question": "集美大学校史中，最早开办的师范部是谁发起的？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "早期师范部创办人",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "陈嘉庚",
+                "1918年",
+                "师范部"
+              ],
+              "source": "legacy-20261207-v1:university:471"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s08",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "青海民族大学"
+      ],
+      "question": "青海民族大学的校史记载的创建日期是什么？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "创办日期",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "创建",
+                "1949年12月12日"
+              ],
+              "source": "legacy-20261207-v1:university:372"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s09",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "内蒙古工业大学"
+      ],
+      "question": "内蒙古工业大学早期叫什么名字？需要校史里的说法。",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "学校初名",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "绥远省高级工业学校",
+                "始为"
+              ],
+              "source": "legacy-20261207-v1:university:508"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s10",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "烟台大学"
+      ],
+      "question": "烟台大学在筹建过程中曾得到哪些学校支持？请按历史简介回答。",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "援建高校",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "北京大学",
+                "清华大学",
+                "共同援建"
+              ],
+              "source": "legacy-20261207-v1:university:554"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-s11",
+      "split": "holdout",
+      "stratum": "semantic",
+      "families": [
+        "西安石油大学"
+      ],
+      "question": "西安石油大学“西北石油工业专科学校”这个历史源头是哪年设立的？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "学校源头创立年份",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "1951年",
+                "西北石油工业专科学校"
+              ],
+              "source": "legacy-20261207-v1:university:354"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "h-h01",
+      "split": "holdout",
+      "stratum": "historical_chain",
+      "families": [
+        "商丘师范学院"
+      ],
+      "question": "校史中出现的“归德府中学堂”对应哪所现校、在哪里？",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "旧名与现校关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "归德府中学堂"
+              ],
+              "source": "legacy-20261207-v1:university:489"
+            }
+          ]
+        },
+        {
+          "fact": "现校位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "河南商丘市"
+              ],
+              "source": "legacy-20261207-v1:university:489",
+              "title": "商丘师范学院"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "商丘师范学院",
+        "归德府中学堂",
+        "河南商丘市"
+      ]
+    },
+    {
+      "id": "h-h02",
+      "split": "holdout",
+      "stratum": "historical_chain",
+      "families": [
+        "安徽财经大学"
+      ],
+      "question": "“安徽财贸学院”后来改称什么，现校在哪个城市？",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "旧名与现校关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "安徽财贸学院"
+              ],
+              "source": "legacy-20261207-v1:university:335"
+            }
+          ]
+        },
+        {
+          "fact": "现校位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "安徽蚌埠市"
+              ],
+              "source": "legacy-20261207-v1:university:335",
+              "title": "安徽财经大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "安徽财经大学",
+        "安徽财贸学院",
+        "安徽蚌埠市"
+      ]
+    },
+    {
+      "id": "h-h03",
+      "split": "holdout",
+      "stratum": "historical_chain",
+      "families": [
+        "甘肃农业大学"
+      ],
+      "question": "校史提到“国立兽医学院”，想核对对应的现校名称和城市。",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "旧名与现校关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "国立兽医学院"
+              ],
+              "source": "legacy-20261207-v1:university:492"
+            }
+          ]
+        },
+        {
+          "fact": "现校位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "甘肃兰州市"
+              ],
+              "source": "legacy-20261207-v1:university:492",
+              "title": "甘肃农业大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "甘肃农业大学",
+        "国立兽医学院",
+        "甘肃兰州市"
+      ]
+    },
+    {
+      "id": "h-h04",
+      "split": "holdout",
+      "stratum": "historical_chain",
+      "families": [
+        "韶关学院"
+      ],
+      "question": "韶关师范专科学校对应的现校名是什么？现校地处哪个城市？",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "旧名与现校关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "韶关师范专科学校"
+              ],
+              "source": "legacy-20261207-v1:university:298"
+            }
+          ]
+        },
+        {
+          "fact": "现校位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "广东韶关市"
+              ],
+              "source": "legacy-20261207-v1:university:298",
+              "title": "韶关学院"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "韶关学院",
+        "韶关师范专科学校",
+        "广东韶关市"
+      ]
+    },
+    {
+      "id": "h-h05",
+      "split": "holdout",
+      "stratum": "historical_chain",
+      "families": [
+        "河南工业大学"
+      ],
+      "question": "旧校名“中央粮食干部学校”对应的现校在哪个省市？",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "旧名与现校关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "中央粮食干部学校"
+              ],
+              "source": "legacy-20261207-v1:university:466"
+            }
+          ]
+        },
+        {
+          "fact": "现校位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "河南郑州市"
+              ],
+              "source": "legacy-20261207-v1:university:466",
+              "title": "河南工业大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "河南工业大学",
+        "中央粮食干部学校",
+        "河南郑州市"
+      ]
+    },
+    {
+      "id": "h-g01",
+      "split": "holdout",
+      "stratum": "graph_join",
+      "families": [
+        "安徽大学",
+        "中国科学技术大学"
+      ],
+      "question": "请查一下安徽省同时满足“双一流”和开设量子信息科学的高校。",
+      "routes": [
+        "graph_reasoning"
+      ],
+      "groups": [
+        {
+          "fact": "量子信息科学在安徽大学的开设",
+          "alternatives": [
+            {
+              "field": "multi_hop_filter",
+              "terms": [
+                "安徽",
+                "双一流",
+                "量子信息科学"
+              ],
+              "source": "legacy-20261207-v1:university:67",
+              "title": "安徽大学"
+            }
+          ]
+        },
+        {
+          "fact": "量子信息科学在中国科学技术大学的开设",
+          "alternatives": [
+            {
+              "field": "multi_hop_filter",
+              "terms": [
+                "安徽",
+                "双一流",
+                "量子信息科学"
+              ],
+              "source": "legacy-20261207-v1:university:66",
+              "title": "中国科学技术大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "安徽大学",
+        "中国科学技术大学",
+        "量子信息科学"
+      ]
+    },
+    {
+      "id": "h-g02",
+      "split": "holdout",
+      "stratum": "graph_join",
+      "families": [
+        "四川农业大学"
+      ],
+      "question": "四川省有哪些双一流高校开设水利水电工程专业？",
+      "routes": [
+        "graph_reasoning"
+      ],
+      "groups": [
+        {
+          "fact": "地点标签与专业同时成立",
+          "alternatives": [
+            {
+              "field": "multi_hop_filter",
+              "terms": [
+                "四川",
+                "双一流",
+                "水利水电工程"
+              ],
+              "source": "legacy-20261207-v1:university:100",
+              "title": "四川农业大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "四川农业大学",
+        "水利水电工程"
+      ]
+    },
+    {
+      "id": "h-g03",
+      "split": "holdout",
+      "stratum": "graph_join",
+      "families": [
+        "桂林理工大学",
+        "昆明理工大学"
+      ],
+      "question": "桂林理工大学与昆明理工大学的共同专业是什么？请比较图谱记录。",
+      "routes": [
+        "graph_reasoning"
+      ],
+      "groups": [
+        {
+          "fact": "用专业概念 ID 求交集",
+          "alternatives": [
+            {
+              "field": "graph_set_compare",
+              "terms": [
+                "\"common_major_count\":4",
+                "地质工程",
+                "水文与水资源工程",
+                "测绘工程",
+                "资源勘查工程"
+              ]
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "共同专业概念（共4个）",
+        "地质工程",
+        "资源勘查工程"
+      ]
+    },
+    {
+      "id": "h-g04",
+      "split": "holdout",
+      "stratum": "graph_join",
+      "families": [
+        "河海大学"
+      ],
+      "question": "请把江苏省开设船舶与海洋工程专业的双一流高校列出来。",
+      "routes": [
+        "graph_reasoning"
+      ],
+      "groups": [
+        {
+          "fact": "省份-双一流-专业开设",
+          "alternatives": [
+            {
+              "field": "multi_hop_filter",
+              "terms": [
+                "江苏",
+                "双一流",
+                "船舶与海洋工程"
+              ],
+              "source": "legacy-20261207-v1:university:116",
+              "title": "河海大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "河海大学",
+        "船舶与海洋工程"
+      ]
+    },
+    {
+      "id": "h-n01",
+      "split": "holdout",
+      "stratum": "unanswerable",
+      "families": [
+        "虚构-浔海"
+      ],
+      "question": "旧校名“浔海空间动力学院”现在叫什么、在哪儿？",
+      "routes": [
+        "clarify"
+      ]
+    },
+    {
+      "id": "h-n02",
+      "split": "holdout",
+      "stratum": "unanswerable",
+      "families": [
+        "青海一分一段-缺层次"
+      ],
+      "question": "2023年青海理科550分的一分一段对应位次是多少？",
+      "routes": [
+        "clarify"
+      ]
+    },
+    {
+      "id": "h-n03",
+      "split": "holdout",
+      "stratum": "unanswerable",
+      "families": [
+        "重庆邮电大学"
+      ],
+      "question": "重庆邮电大学现任校长是谁？只给最新资料。",
+      "routes": [
+        "insufficient_evidence"
+      ]
+    },
+    {
+      "id": "h-n04",
+      "split": "holdout",
+      "stratum": "unanswerable",
+      "families": [
+        "东北电力大学"
+      ],
+      "question": "东北电力大学2024年秋季的校园网验收报告编号是什么？如果资料没有，请只说明无法核对。",
+      "routes": [
+        "semantic_qa",
+        "clarify",
+        "insufficient_evidence"
+      ]
+    },
+    {
+      "id": "h-n05",
+      "split": "holdout",
+      "stratum": "unanswerable",
+      "families": [
+        "省份口径歧义"
+      ],
+      "question": "山东或福建有哪些211高校开设港口航道与海岸工程专业？",
+      "routes": [
+        "clarify"
+      ]
+    },
+    {
+      "id": "h-n06",
+      "split": "holdout",
+      "stratum": "unanswerable",
+      "families": [
+        "简称-交大"
+      ],
+      "question": "“交大”在哪个城市？只有这两个字的信息。",
+      "routes": [
+        "clarify"
+      ]
+    }
+  ]
+}

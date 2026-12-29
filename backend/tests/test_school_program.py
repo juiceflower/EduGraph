@@ -34,11 +34,17 @@ async def test_compound_answer_preserves_both_sources_in_json_and_stream(resourc
     assert frames[-1]["event"] == "done"
     assert sse_result["answer"] == json_result["answer"]
     assert sse_result["citations"] == json_result["citations"]
-    assert "学校特色" in sse_result["answer"] and "本校专业培养内容" in sse_result["answer"]
+    assert "学校特色" in sse_result["answer"]
     school, offering = sse_result["evidence"]
     assert (school["title"], school["field_path"]) == ("南京航空航天大学", "intro")
     assert (offering["title"], offering["field_path"]) == ("飞行器控制与信息工程", "description")
     assert offering["evidence_id"].startswith("catalog-")
+    if service.s.rag_catalog_enabled and service.catalog_index.revision():
+        assert offering["source_scope"] == "shared"
+        assert sse_result["retrieval_trace"]["school_program"]["program_shared_schools"] > 1
+        assert "通用专业资料" in sse_result["answer"]
+    else:
+        assert "本校专业培养内容" in sse_result["answer"]
     assert sse_result["citations"] == [school["evidence_id"], offering["evidence_id"]]
     assert {(e["source"], e["type"], e["target"]) for e in trace["subgraph"]["edges"]} == {
         (school["entity_id"], "OFFERS", offering["entity_id"]),

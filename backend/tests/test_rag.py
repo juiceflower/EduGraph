@@ -87,9 +87,7 @@ async def test_score_school_province_and_batch_substring_regression(resources):
     assert route.filters["province_name"] == "贵州" and route.filters["enrollment_type"] == "普通类"
 
 
-async def test_embedding_failure_fails_closed_and_releases_user(resources):
-    from fastapi import HTTPException
-
+async def test_embedding_failure_keeps_real_fulltext_and_releases_user(resources):
     class FailingModelsStub:
         async def embed(self, *args, **kwargs):
             raise RuntimeError("explicit unit stub")
@@ -97,11 +95,11 @@ async def test_embedding_failure_fails_closed_and_releases_user(resources):
         async def close(self):
             pass
 
-    resources.rag.s = resources.rag.s.model_copy(update={"rag_cache_enabled": False})
+    resources.rag.s = resources.rag.s.model_copy(update={"rag_cache_enabled": False, "llm_base_url": ""})
     resources.rag.models = FailingModelsStub()
-    with pytest.raises(HTTPException) as error:
-        await resources.rag.query("介绍北京大学的办学特色", 1)
-    assert error.value.status_code == 503 and not resources.rag.active_users
+    result = await resources.rag.query("介绍北京大学的办学特色", 1)
+    assert result["citations"] and "fulltext" in result["retrieval_trace"]["channels"]
+    assert "vector:error" in result["degraded_reasons"] and not resources.rag.active_users
 
 
 @pytest.mark.parametrize("failure", [httpx.ConnectError, httpx.ReadTimeout])

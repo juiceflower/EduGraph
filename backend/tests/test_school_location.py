@@ -1,6 +1,6 @@
 import pytest
 
-from app.rag.school_location import historical_subject
+from app.rag.school_location import _history_excerpt, historical_subject
 
 
 @pytest.mark.parametrize(
@@ -14,6 +14,12 @@ from app.rag.school_location import historical_subject
 )
 def test_identify_explicit_historical_name(question, expected):
     assert historical_subject(question) == expected
+
+
+def test_history_excerpt_keeps_relationship_and_complete_dates():
+    text = "早期资料另见校史。1998年至2002年，数所学校并入淮海工学院。2019年学校更名为江苏海洋大学。随后扩展。"
+    excerpt = _history_excerpt(text, text.index("淮海工学院"), "淮海工学院", "江苏海洋大学")
+    assert excerpt == "1998年至2002年，数所学校并入淮海工学院。2019年学校更名为江苏海洋大学。"
 
 
 async def test_historical_trace_keeps_old_name_and_location_without_matching_branch(resources):

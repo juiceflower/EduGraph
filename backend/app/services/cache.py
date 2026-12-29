@@ -142,7 +142,7 @@ class CacheAside:
             # 解锁失败依赖租约自行过期，不覆盖原本的业务错误或取消异常。
             pass
 
-    async def _rebuild(self, scope, digest, loader, base_ttl, negative, lock_key=None, token=None):
+    async def _rebuild(self, scope, digest, loader, base_ttl, negative, lock_key=None, token=None, cache_if=None):
         missing = False
         try:
             value = await self.direct(loader)
@@ -151,6 +151,8 @@ class CacheAside:
             if exc.status_code != 404 or not negative:
                 raise
             value, missing = None, True
+        if not missing and cache_if is not None and not cache_if(value):
+            return value
         ttl = self.ttl(base_ttl, missing)
         try:
             if lock_key:
@@ -176,7 +178,7 @@ class CacheAside:
             raise HTTPException(404, "实体不存在")
         return value
 
-    async def get(self, scope, parameters, loader, base_ttl=None, negative=False):
+    async def get(self, scope, parameters, loader, base_ttl=None, negative=False, *, cache_if=None):
         # ContextVar 使用复制而非原地改 dict，异步请求之间不会共享命中状态。
         cache_outcomes.set({**(cache_outcomes.get() or {}), scope: "miss"})
         if not self.settings.cache_enabled:
@@ -193,7 +195,7 @@ class CacheAside:
             self.metrics.inc("cache.miss")
             self.metrics.inc(f"cache.{scope}.miss")
             if not self.settings.cache_mutex_enabled:
-                return await self._rebuild(scope, digest, loader, base_ttl, negative)
+                return await self._rebuild(scope, digest, loader, base_ttl, negative, cache_if=cache_if)
             lock_key = self.store().key(scope, digest) + ":lock"
             started = time.monotonic()
             deadline = started + self.settings.cache_wait_seconds
@@ -217,7 +219,7 @@ class CacheAside:
                             if read.hit:
                                 return self._hit(read, scope)
                             return await self._rebuild(
-                                scope, digest, loader, base_ttl, negative, lock_key, token
+                                scope, digest, loader, base_ttl, negative, lock_key, token, cache_if
                             )
                         finally:
                             # shield 使请求取消时仍尝试安全释放；租约是进程崩溃后的最终兜底。

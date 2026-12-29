@@ -12,18 +12,21 @@ from app.rag.presentation import evidence_text
 LOCATION = re.compile(
     r"所在(?:的)?(?:城市|省市|省份|地区|区县|地级市|地市|行政区)|所在地|校址|地址|"
     r"(?:哪(?:一?[个座])?|什么)(?:城市|省(?:份|市)?|地级市|市区|区县|地方)|"
-    r"(?:位于|在|落在|地处)(?:哪(?:一?个|儿|里)?|何处)|坐落"
+    r"(?:位于|在|落在|地处)(?:哪里|哪儿|何处|哪(?=[啊呀呢吗，。？！；?\s]|$))|坐落"
 )
 NON_LOCATION = re.compile(
     r"专业(?:分数|排名|培养)|招生|录取|投档|一分一段|分数|位次|开设|统计|办学(?:特色|定位)"
+)
+HISTORICAL_PLACE = re.compile(
+    r"原址|旧址|建校(?:地点|时)|创办(?:地点|时)|初创|(?:最初|早期|当年|最早).{0,20}(?:办学|校址|城|在)"
 )
 NAME_LOOKUP = re.compile(
     r"对应哪(?:一)?所|对应的?(?:高校|大学|学校|全称)|全称(?:是|叫|为)|简称(?:是|对应)|是哪(?:一)?所"
 )
 HISTORY_INTENT = re.compile(
-    r"校史|沿革|曾用名|旧校名|旧称|旧名|原名|原称|前身|现在叫|现校名|如今叫|今天叫|后来改成"
+    r"校史|沿革|曾用名|旧校名|旧称|旧名|原名|原称|前身|现在叫|现校名|如今叫|今天叫|后来(?:改成|改称|更名)"
 )
-SCHOOL_END = r"(?:大学堂|大学|学院|学堂|学校|书院)"
+SCHOOL_END = r"(?:大学堂|大学|学院|学堂|学校|书院|分校|分院)"
 CURRENT_REQUEST = re.compile(r"现校名|现名|今天|如今|现在|对应|哪(?:一)?所|后来|演变|改成|后来称|传承学校")
 QUOTED = re.compile(r"""[“「『"‘]([^”」』"’\n]{2,35})[”」』"’]""")
 ANCHOR = re.compile(rf"[\u4e00-\u9fffA-Za-z0-9]{{2,28}}{SCHOOL_END}")
@@ -41,12 +44,12 @@ BRANCH_SUFFIX = re.compile(
 )
 DIRECT_NAME = re.compile(r"(?:初名|原名|原称|时名|取名|曾名|定名为|更名为|改称|改名为|早期名称为)[\s“「“]*$")
 FORMATION = re.compile(r"合并|合校|组建|合并成立")
-ORIGIN = re.compile(r"前身|渊源|溯源|可追溯|肇始|源起|发端|创建于|创办于|始建于|创立于")
+ORIGIN = re.compile(r"前身|渊源|溯源|可(?:以)?追溯|肇始|源起|发端|创建于|创办于|始建于|创立于")
 
 
 def plain_location(question: str) -> bool:
     """目录所在地问句保留数值和图谱等专用意图。"""
-    return bool(LOCATION.search(question) and not NON_LOCATION.search(question))
+    return bool(LOCATION.search(question) and not NON_LOCATION.search(question) and not HISTORICAL_PLACE.search(question))
 
 
 def historical_subject(question: str) -> str | None:
@@ -101,6 +104,8 @@ def _history_matches(text: str, alias: str, owner: str):
         following = re.split(r"[。！？]", right)[0]
         if re.search(r"对口援建|援建|参与支持|弘扬|的校名来历|的优良传统", line + following):
             continue
+        if re.search(r"并非|不是|从未|不属于|未曾|传言|误认为", line + following):
+            continue
         # 多校合并可以解释现校的组成关系，展示时保留“合并”字样。
         merger = FORMATION.search(right)
         names_owner = owner in right or re.search(r"由原|源于原", line)
@@ -120,19 +125,22 @@ def _history_matches(text: str, alias: str, owner: str):
                 yield owner, "曾用校名或更名沿革", 4, pos
 
 
-async def historical_candidates(repo, alias: str, version: str, focus: list[str]) -> list[dict]:
+async def historical_candidates(repo, alias: str, version: str, focus: list[str], index_search=None) -> list[dict]:
     """用全文索引找精确文字，再验证关系。排序以关系强度优先，全文分数只用于次序。"""
-    rows = await repo._read(
-        """
+    async def fetch_index():
+        return await repo._read(
+            """
         CALL db.index.fulltext.queryNodes('evidence31_fulltext',$q,{limit:200}) YIELD node,score
         WHERE node.entity_type='University' AND node.field_path='intro' AND node.data_version=$version
           AND node.text CONTAINS $alias AND node.source_record_id IS NOT NULL
         RETURN node.entity_id AS owner,node.title AS name,node.chunk_id AS id,node.text AS text,
                node.source_record_id AS source,properties(node)['source_url'] AS url,score
         ORDER BY score DESC,id LIMIT 60
-        """,
-        {"q": f'text:"{alias}"', "alias": alias, "version": version},
-    )
+            """,
+            {"q": f'text:"{alias}"', "alias": alias, "version": version},
+        )
+
+    rows = (await index_search(fetch_index) if index_search else await fetch_index()) or []
     matches = {}
 
     def include(candidates):
@@ -271,6 +279,23 @@ async def retrieve_school_location(repo, schools, filters, version):
     )
 
 
+def _history_excerpt(text: str, offset: int, alias: str, school: str) -> str:
+    # Keep the complete sentence around the old name, plus the next sentence if it names the successor.
+    boundaries = list(re.finditer(r"[。！？!?]", text))
+    start = max((item.end() for item in boundaries if item.end() <= offset), default=0)
+    following = [item.end() for item in boundaries if item.end() > offset + len(alias)]
+    end = following[0] if following else len(text)
+    next_end = following[1] if len(following) > 1 else len(text)
+    if school in text[end:next_end] and next_end - start <= 320:
+        end = next_end
+    wanted_start, wanted_end = start, end
+    if end - start > 320:
+        start = max(start, offset - 110)
+        end = min(end, start + 320)
+    excerpt = ("…" if start > wanted_start else "") + text[start:end] + ("…" if end < wanted_end else "")
+    return re.sub(r"\s+", " ", excerpt).strip().replace("[", "【").replace("]", "】").replace("*", "＊")
+
+
 def format_historical_location(evidence: list[dict], meta: dict) -> str:
     refs = {item["evidence_id"]: item for item in evidence}
     alias = meta.get("history_name") or meta.get("alias")
@@ -287,9 +312,7 @@ def format_historical_location(evidence: list[dict], meta: dict) -> str:
         name = item["name"].replace("[", "【").replace("]", "】").replace("*", "＊")
         lines.append(f"\n**{name}**")
         if historical := refs.get(item.get("history")):
-            start = max(0, item["offset"] - 54)
-            excerpt = historical["text"][start : item["offset"] + len(alias) + 115]
-            excerpt = re.sub(r"\s+", " ", excerpt).strip().replace("[", "【").replace("]", "】")
+            excerpt = _history_excerpt(historical["text"], item["offset"], alias, item["name"])
             lines.append(f"{item['relation']}：{excerpt} [{historical['evidence_id']}]")
         if location := refs.get(item["location"]):
             lines.append(f"现校所在地：{evidence_text(location)} [{location['evidence_id']}]")

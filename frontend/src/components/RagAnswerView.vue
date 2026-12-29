@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import {
   answerParts,
   entityPath,
+  type ChannelRun,
   type Evidence,
   type GraphConditions,
   type GroundingInfo,
@@ -27,9 +28,26 @@ const displayEvidence = computed(() =>
   }),
 )
 const degraded = computed(() => props.result.degraded_reasons)
+const catalogueMatches = computed(() => {
+  const rows = (props.result.retrieval_trace.catalog_matches || []) as Array<{
+    offering_id:string; school_id:string; title:string; school:string; evidence_ids:string[]
+  }>
+  return rows.filter(row => row.evidence_ids.some(id => props.result.citations.includes(id)))
+})
 const subgraph = computed(() => props.result.retrieval_trace.subgraph as SubgraphData | undefined)
 const rewrittenQuery = computed(() => props.result.retrieval_trace.rewritten_query as string | undefined)
 const grounding = computed(() => props.result.retrieval_trace.grounding as GroundingInfo | undefined)
+const selectedQuotes = computed(() => {
+  const item = selected.value
+  if (!item) return []
+  const text = Array.from(item.text)
+  return (grounding.value?.spans || [])
+    .filter(span => span.evidence_id === item.evidence_id)
+    .map(span => text.slice(span.start, span.end).join(''))
+})
+const unanswered = computed(() => (props.result.retrieval_trace.unanswered_slots || []) as Array<{
+  entity_name?: string; facet: string
+}>)
 const conditions = computed(() => {
   const filters = props.result.retrieval_trace.filters as { graph_ir?: GraphConditions } | undefined
   return filters?.graph_ir
@@ -49,7 +67,7 @@ const conditionTags = computed(() => {
     c.score_province_name && `生源地 · ${c.score_province_name}`,
     ...(c.honors || []), c.major_name && `专业 · ${c.major_name}`,
     c.discipline_name && `学科 · ${c.discipline_name}`,
-    c.year && `${c.year} 年`, c.category, c.degree, c.batch,
+    c.year && `${c.year} 年`, c.category, c.degree, c.batch, c.enrollment_type,
     score && `${c.score_scope === 'major' ? '专业最低分' : c.score_scope === 'school' ? '院校最低分' : '分数'} · ${score}`,
   ].filter(Boolean)
 })
@@ -97,6 +115,7 @@ const routeLabelMap: Record<string, string> = {
   score_lookup: '历史分数',
   entity_lookup: '结构化事实',
   semantic_qa: '语义+子图问答',
+  program_discovery: '按内容找专业',
 }
 
 const kind = computed(() =>
@@ -176,14 +195,38 @@ const CHANNEL_LABELS: Record<string, string> = {
   ppr_subgraph: '局部 PPR 子图',
   text_to_entity_bridge: '两阶段实体接地',
   fulltext: '全文检索',
+  historical_fulltext: '校史全文索引',
+  scoped_lexical: '实体范围关键词补查',
+  catalog_passages: '专业内容索引',
+  catalog_rank_qwen: 'Qwen 语义重排',
+  catalog_rank_bge: 'BGE 语义重排',
+  rank_linkage: '同位次院校',
+  school_program: '本校培养资料',
+  school_intro: '学校简介',
+  school_offering: '本校专业资料',
   entity_exact_vector: '实体内精确向量',
   global_ann_postfilter: '全局向量检索',
   rerank: '语义重排',
+  reranker: '语义重排',
   facet_retrieval: '按缺失维度补查',
   ppr_evidence: '图关联证据召回',
   vector: '语义检索',
   retrieval_cache: '本次检索命中缓存',
 }
+const facetNames: Record<string,string> = {
+  location: '所在地', history: '沿革', profile: '学校介绍', discipline: '学科', major: '专业', score: '录取',
+}
+const unavailableChannels = computed(() => [...new Set(
+  ((props.result.retrieval_trace.channel_runs || []) as ChannelRun[])
+    .filter(row => ['error','timeout','circuit_open'].includes(row.status))
+    .map(row => CHANNEL_LABELS[row.channel] || row.channel),
+)])
+const effectiveWeights = computed(() => {
+  const [fusion] = (props.result.retrieval_trace.fusion || []) as Array<{active_weights:Record<string,number>}>
+  return Object.entries(fusion?.active_weights || {}).map(([name, weight]) =>
+    `${name === 'lexical' ? '关键词' : '向量'} ${Math.round(weight * 100)}%`,
+  ).join(' · ')
+})
 
 const channels = computed(() =>
   [
@@ -227,9 +270,8 @@ const followUpSuggestions = computed(() => {
       <span
         v-if="grounding && grounding.checked_claims > 0"
         class="grounding-pill"
-        :class="{ warn: grounding.support_ratio < 0.8 }"
       >
-        引用规则检查 {{ grounding.supported_claims }}/{{ grounding.checked_claims }}
+        {{ grounding.method === 'source_spans' ? `${grounding.checked_claims} 段引用已定位` : `${grounding.checked_claims} 条记录可核对` }}
       </span>
       <span
         class="answer-kind"
@@ -249,17 +291,8 @@ const followUpSuggestions = computed(() => {
       <button v-if="adjustableConditions && conditions" type="button" class="text-button" @click="emit('editConditions', conditions)">调整条件</button>
     </div>
 
-    <p v-if="degraded.includes('generation_unavailable_evidence_only')" class="answer-notice">
-      生成服务暂不可用，以下仅展示检索原文，没有用猜测补齐综合结论。
-    </p>
-    <p v-else-if="degraded.includes('output_token_budget_reached')" class="answer-notice">
-      本次回答过长，未返回不完整结论。建议一次只问一个方面。
-    </p>
-    <p v-else-if="degraded.includes('invalid_citation')" class="answer-notice">
-      引用未通过核验，已停止展示生成结论。可以查看检索资料或缩小问题范围。
-    </p>
-    <p v-else-if="degraded.includes('incomplete_entity_coverage')" class="answer-notice">
-      部分对象没有足够资料，本次结果可能不完整。
+    <p v-if="unanswered.length" class="answer-notice">
+      缺少可引用资料：{{ unanswered.map(slot => [slot.entity_name, facetNames[slot.facet]].filter(Boolean).join(' · ')).join('、') }}
     </p>
     <p v-if="degraded.includes('missing_school_offering_description') && !result.retrieval_trace.school_program" class="answer-notice">
       当前证据缺少该校这一开设专业的培养说明。可在高校详情核对开设记录。
@@ -278,6 +311,12 @@ const followUpSuggestions = computed(() => {
         <strong v-else-if="part.kind === 'bold'">{{ part.text }}</strong>
         <span v-else>{{ part.text }}</span>
       </template>
+    </div>
+
+    <div v-if="catalogueMatches.length" class="followup-chips" aria-label="打开院校和开设记录">
+      <span>核对开设记录：</span>
+      <RouterLink v-for="match in catalogueMatches" :key="match.offering_id" class="followup-chip"
+        :to="`/majors/${match.offering_id}`">{{ match.school }} · {{ match.title }} ↗</RouterLink>
     </div>
 
     <div v-if="matchedSchools.length" class="rag-school-results">
@@ -332,7 +371,9 @@ const followUpSuggestions = computed(() => {
             <strong>{{ e.title }}</strong>
             <small>
               {{
-                e.source_kind === 'derived_entity'
+                e.source_scope === 'shared'
+                  ? '多校复用文本'
+                  : e.source_kind === 'derived_entity'
                   ? '派生专业概念'
                   : e.source_kind === 'graph'
                     ? '图谱推理证据'
@@ -383,21 +424,24 @@ const followUpSuggestions = computed(() => {
       <p>
         通道：{{ channels || '规则判断，尚未检索' }}；{{ result.evidence.length }} 条资料，{{ result.citations.length }} 条被引用。
       </p>
-      <p v-if="grounding && grounding.checked_claims > 0">
-        声明级支撑核验：{{ grounding.supported_claims }} / {{ grounding.checked_claims }} 条陈述通过关键词与数值一致性检查。
-      </p>
-      <p>
-        引用可追溯到本次资料，但不等于所有结论已经人工审核。资料为历史快照，不做录取概率预测。
-      </p>
+      <p v-if="effectiveWeights">本次融合权重：{{ effectiveWeights }}</p>
+      <p v-if="unavailableChannels.length">暂不可用的通道：{{ unavailableChannels.join('、') }}</p>
+      <p v-if="grounding?.method === 'source_spans'">正文引文来自档案原文，点引用可查看对应片段。</p>
+      <p v-else-if="grounding?.method === 'record_query'">结果来自结构化记录与图谱，资料覆盖受历史快照限制。</p>
     </details>
 
     <el-drawer v-model="open" title="核对资料来源" size="min(520px, 94vw)">
       <template v-if="selected">
         <p class="eyebrow">EVIDENCE / SOURCE</p>
         <h2>{{ selected.title }}</h2>
+        <div v-if="selectedQuotes.length" class="source-fields">
+          <strong>回答引用的片段</strong>
+          <blockquote v-for="(quote, index) in selectedQuotes" :key="index">{{ quote }}</blockquote>
+        </div>
         <el-tag v-if="selected.source_kind === 'derived_entity'" type="info">
           派生概念，不是独立原始网页
         </el-tag>
+        <el-tag v-if="selected.source_scope === 'shared'" type="warning">通用资料 · 多校目录共用</el-tag>
         <dl v-if="sourceFields.length" class="source-fields">
           <div v-for="f in sourceFields" :key="f.label">
             <dt>{{ f.label }}</dt>
@@ -431,6 +475,13 @@ const followUpSuggestions = computed(() => {
           <p>字段：{{ selected.field_path }}</p>
           <p>版本：{{ selected.data_version }}</p>
           <p>证据：{{ selected.evidence_id }}</p>
+          <p v-if="selected.document_id">文档区间：{{ selected.source_start }}–{{ selected.source_end }}</p>
+          <ul v-if="selected.source_records?.length">
+            <li v-for="record in selected.source_records" :key="record.record_id">
+              {{ ({school:'高校', offering:'专业开设', historical_score:'录取记录'} as Record<string,string>)[record.role] || record.role }}：
+              {{ record.source_record_id || record.record_id }}
+            </li>
+          </ul>
           <pre v-if="sourceFields.length" class="raw-evidence">{{ selected.text }}</pre>
         </details>
       </template>

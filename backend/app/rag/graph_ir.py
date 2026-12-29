@@ -13,7 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.data.fractional import bands
 from app.rag.aliases import extract_honors, normalize_province_names
-from app.rag.contracts import Evidence
+from app.rag.contracts import Evidence, SourceRecord
+from app.rag.retrieval import UNAVAILABLE
 
 EDGE_LABELS_ZH: dict[str, str] = {
     "LOCATED_IN": "位于",
@@ -60,6 +61,7 @@ class GraphQueryIR(BaseModel):
     category: str | None = Field(default=None, max_length=32)
     degree: str | None = Field(default=None, max_length=20)
     batch: str | None = Field(default=None, max_length=40)
+    enrollment_type: str | None = Field(default=None, max_length=40)
     score_scope: Literal["school", "major"] | None = None
     rank_linkage: bool = False
     score_exact: float | None = Field(default=None, ge=0, le=900)
@@ -67,6 +69,7 @@ class GraphQueryIR(BaseModel):
     score_max: float | None = Field(default=None, ge=0, le=900)
     rank_max: int | None = Field(default=None, ge=1, le=2000000)
     limit: int = Field(default=8, ge=1, le=12)
+    unresolved_conditions: list[str] = Field(default_factory=list, max_length=8)
     reason: str = ""
 
     def missing_conditions(self) -> list[str]:
@@ -74,7 +77,7 @@ class GraphQueryIR(BaseModel):
         if self.operation not in ("fractional_linkage", "major_score_lookup") and not (
             self.operation == "multi_hop_filter" and scored
         ):
-            return []
+            return self.unresolved_conditions.copy()
         fields = [
             (self.score_province_id, "生源省份"),
             (self.year, "年份"),
@@ -86,7 +89,7 @@ class GraphQueryIR(BaseModel):
             fields.append((self.score_scope, "院校最低分或专业最低分"))
             if self.score_scope == "major":
                 fields.append((self.major_concept_id or self.major_offering_id, "可识别的专业全称"))
-        return [label for value, label in fields if value is None]
+        return self.unresolved_conditions + [label for value, label in fields if value is None]
 
 
 def _stable_id(prefix: str, payload: dict) -> str:
@@ -215,6 +218,26 @@ def _extract_degree(query: str) -> str | None:
     return None
 
 
+def _extract_batch(query: str) -> str | None:
+    explicit = re.search(r"批次\s*(?:为|[:：])\s*([^，。；?？。\s]+)", query)
+    if explicit:
+        return explicit[1][:40]
+    matched = re.search(
+        r"(?:国家专项计划|地方专项计划)?本科(?:提前批|[一二三]批|批)(?:[A-DＡ-Ｄ]段)?"
+        r"|(?:专科|高职(?:[（(]专科[）)])?)(?:提前批|批)|普通类[一二]段",
+        query,
+    )
+    return matched[0] if matched else None
+
+
+def _extract_enrollment_type(query: str) -> str | None:
+    explicit = re.search(r"招生类型\s*(?:为|[:：])\s*([^，。；?？\s]+)", query)
+    if explicit:
+        return explicit[1][:40]
+    special = re.search(r"中外合作办学|民族预科|普通类(?![一二]段)", query)
+    return special[0] if special else None
+
+
 def _extract_score_bounds(query: str) -> tuple[float | None, float | None, float | None]:
     """提取分数或区间。分段表也存在低于100分的小数。"""
     number = r"(?<![\d.])(\d{1,3}(?:\.\d+)?)(?![\d.])"
@@ -273,14 +296,23 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
     if disciplines and majors and (majors[0]["name"] in disc_names or "学科" in normalized):
         majors = [m for m in majors if m["name"] not in disc_names]
     honors = extract_honors(normalized)
+    unresolved = []
+    if re.search(r"(?:不要|排除|不含|不包括|非|不是)\s*(?:985|211|双一流|公办|民办|本科|专科)", normalized):
+        unresolved.append("可用的正向院校筛选条件")
+    if len({item["name"] for item in majors}) > 1:
+        unresolved.append("本次查询的一个专业全称")
+    if len({item["name"] for item in disciplines}) > 1:
+        unresolved.append("本次查询的一个学科名称")
     year_match = re.search(r"(201\d|202\d)", normalized)
     year = int(year_match.group(1)) if year_match else None
     category = _extract_category(normalized)
     degree = _extract_degree(normalized)
     score_exact, score_min, score_max = _extract_score_bounds(normalized)
     limit = _extract_limit(normalized, default=8)
-    batch_match = re.search(r"批次\s*(?:为|[:：])\s*([^，。；?？\s]+)", normalized)
-    batch = batch_match.group(1)[:40] if batch_match else None
+    batch = _extract_batch(normalized)
+    enrollment_type = _extract_enrollment_type(normalized.replace(batch, "") if batch else normalized)
+    if category == enrollment_type == "普通类" and "招生类型" not in normalized:
+        enrollment_type = None
     selected_major = majors[0] if majors else None
     major_concept_id = (
         selected_major["entity_id"] if selected_major and selected_major["type"] == "MajorConcept" else None
@@ -314,6 +346,16 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
         ),
         None,
     )
+    # A location embedded in a known school or major name is not a filter.
+    condition_text = normalized
+    for item in universities + majors:
+        condition_text = condition_text.replace(normalize_province_names(item["name"]), "")
+    geographic_names = {item["name"] for item in provinces if item["name"] in condition_text}
+    assigned_provinces = {p["name"] for p in (source_province, target_province) if p}
+    extra_regions = (
+        ["院校所在地与生源省份的对应关系"]
+        if len(geographic_names) > 1 and geographic_names - assigned_provinces else []
+    )
 
     # 1. 一分一段 + 同位次历史对照联动（必须带有具体分数或年份，裸问“查询北京一分一段表”保持原有引导边界）
     if "一分一段" in normalized or "同位次" in normalized or "对应位次" in normalized:
@@ -332,9 +374,11 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
             category=category,
             degree=degree,
             batch=batch,
+            enrollment_type=enrollment_type,
             score_exact=score_exact,
             rank_linkage=any(word in normalized for word in ("同位次", "附近高校", "联动")),
             limit=limit,
+            unresolved_conditions=unresolved + extra_regions,
             reason="查询同口径历史分段与位次",
         )
 
@@ -342,7 +386,11 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
     if len(universities) >= 2 and any(
         w in normalized
         for w in ("共同", "相同", "共有", "交集", "差异", "独有", "不同", "学科对比", "专业对比", "图谱对比")
-    ):
+    ) and any(w in normalized for w in ("学科", "专业", "图谱", "课程")):
+        # Set operations here describe the catalogue. Other requested dimensions stay with text/record retrieval.
+        pure_set_question = not re.search(r"校史|办学|简介|定位|历史沿革|分数|位次|录取|[在所]哪|校址|城市|课程", normalized)
+        if not pure_set_question:
+            return None
         return GraphQueryIR(
             operation="set_compare",
             university_ids=[u["entity_id"] for u in universities[:4]],
@@ -373,6 +421,7 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
                 discipline_id=disciplines[0]["entity_id"] if disciplines else None,
                 discipline_name=disciplines[0]["name"] if disciplines else None,
                 limit=limit,
+                unresolved_conditions=unresolved + extra_regions,
                 reason="图谱社区宏观聚合统计",
             )
 
@@ -402,7 +451,12 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
             year=year,
             category=category,
             batch=batch,
+            enrollment_type=enrollment_type,
+            score_min=score_min,
+            score_max=score_max,
+            score_exact=score_exact,
             limit=limit,
+            unresolved_conditions=unresolved + extra_regions,
             reason="高校专业级历史录取记录查询",
         )
 
@@ -448,10 +502,14 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
             year=year,
             category=category,
             batch=batch,
+            enrollment_type=enrollment_type,
             score_scope=score_scope if scored else None,
             score_min=score_min if score_min is not None else score_exact,
             score_max=score_max if score_max is not None else score_exact,
             limit=limit,
+            unresolved_conditions=unresolved + extra_regions + (
+                ["可用的单一城市条件"] if len({item["name"] for item in cities}) > 1 else []
+            ),
             reason="多跳图谱联合约束筛选",
         )
 
@@ -461,9 +519,11 @@ def parse_graph_ir(query: str, entities: list[dict]) -> GraphQueryIR | None:
 class GraphReasoningEngine:
     """将 GraphQueryIR 编译执行为白名单 Cypher，并构建 PPR 子图与可追溯证据。"""
 
-    def __init__(self, repo, data_version: str):
+    def __init__(self, repo, data_version: str, channels=None, search_timeout: float = 5):
         self.repo = repo
         self.data_version = data_version
+        self.channels = channels
+        self.search_timeout = search_timeout
 
     async def execute_ir(self, ir: GraphQueryIR) -> tuple[list[Evidence], dict, dict]:
         missing = ir.missing_conditions()
@@ -522,17 +582,18 @@ class GraphReasoningEngine:
               AND ($year IS NULL OR s.year = $year)
               AND ($category IS NULL OR s.category = $category)
               AND ($batch IS NULL OR s.batch = $batch)
+              AND ($enrollment_type IS NULL OR s.enrollment_type = $enrollment_type)
               AND ($score_min IS NULL OR s.score >= $score_min)
               AND ($score_max IS NULL OR s.score <= $score_max)
             WITH u, m, matched_concept, s ORDER BY s.score DESC, s.record_id, m.entity_id
             WITH u, collect({
                 score: s{.record_id,.year,.category,.batch,.enrollment_type,.score,.rank,.province_id,.source_record_id},
-                offering: m{.entity_id,.name,concept_id:matched_concept.entity_id}
+                offering: m{.entity_id,.name,.source_record_id,concept_id:matched_concept.entity_id}
             })[0] AS match
             WITH u, match.score AS top_score, [match.offering] AS matched_majors
             """
         else:
-            query += "WITH u, null AS top_score, collect(DISTINCT m{.entity_id,.name,concept_id:matched_concept.entity_id})[..2] AS matched_majors "
+            query += "WITH u, null AS top_score, collect(DISTINCT m{.entity_id,.name,.source_record_id,concept_id:matched_concept.entity_id})[..2] AS matched_majors "
 
         query += """
         RETURN u.entity_id AS entity_id, u.name AS name, u.province_id AS province_id,
@@ -554,6 +615,7 @@ class GraphReasoningEngine:
             "year": ir.year,
             "category": ir.category,
             "batch": ir.batch,
+            "enrollment_type": ir.enrollment_type,
             "score_min": ir.score_min,
             "score_max": ir.score_max,
             "limit": ir.limit,
@@ -568,6 +630,7 @@ class GraphReasoningEngine:
         evidence: list[Evidence] = []
         for row in rows:
             uid = row["entity_id"]
+            sources = [SourceRecord(role="school", record_id=uid, source_record_id=row.get("source_record_id"))]
             sg.add_node(uid, row["name"], "University", role="matched")
             if row.get("province_id"):
                 sg.add_node(
@@ -576,6 +639,7 @@ class GraphReasoningEngine:
                 sg.add_edge(uid, row["province_id"], "LOCATED_IN")
             matched_majors = [m for m in row.get("matched_majors") or [] if m]
             for m in matched_majors:
+                sources.append(SourceRecord(role="offering", record_id=m["entity_id"], source_record_id=m.get("source_record_id")))
                 sg.add_node(m["entity_id"], m["name"], "MajorOffering", role="context")
                 sg.add_edge(uid, m["entity_id"], "OFFERS")
                 if m.get("concept_id"):
@@ -583,6 +647,7 @@ class GraphReasoningEngine:
                     sg.add_edge(m["entity_id"], m["concept_id"], "INSTANCE_OF")
             ts = row.get("top_score")
             if ts:
+                sources.append(SourceRecord(role="historical_score", record_id=ts["record_id"], source_record_id=ts.get("source_record_id")))
                 sid = f"score-node-{ts['record_id']}"
                 sg.add_node(
                     sid,
@@ -621,7 +686,7 @@ class GraphReasoningEngine:
                     "score": ts["score"],
                     "rank": ts["rank"],
                 }
-            ev_id = _stable_id("mhop", {"uid": uid, "ir": ir.model_dump(exclude_none=True)})
+            ev_id = _stable_id("mhop", {"version": self.data_version, "uid": uid, "payload": payload})
             evidence.append(
                 Evidence(
                     evidence_id=ev_id,
@@ -633,9 +698,18 @@ class GraphReasoningEngine:
                     field_path="multi_hop_filter",
                     data_version=self.data_version,
                     source_kind="graph",
+                    source_records=sources,
                 )
             )
-        meta = {"matched_count": len(rows), "operation": ir.operation}
+        meta = {"matched_count": len(rows), "operation": ir.operation, "hops": [
+            {"step": name, "status": "matched" if evidence else "no_match", "evidence_ids": [e.evidence_id for e in evidence]}
+            for name, required in (
+                ("school_constraints", True),
+                ("school_to_offering", ir.major_concept_id or ir.major_offering_id),
+                ("discipline_path", ir.discipline_id),
+                ("same_scope_score", has_score),
+            ) if required
+        ]}
         if not evidence:
             meta["message"] = "当前历史资料没有同时满足这些条件的记录。可调整筛选条件后重试。"
         return evidence, sg.to_dict(), meta
@@ -654,6 +728,7 @@ class GraphReasoningEngine:
             OPTIONAL MATCH (u)-[:OFFERS]->(:MajorOffering)-[:INSTANCE_OF]->(m:MajorConcept)
             WITH u, disciplines, collect(DISTINCT m{.entity_id,.name}) AS majors
             RETURN u.entity_id AS entity_id, u.name AS name, u.province_name AS province_name,
+                   u.source_record_id AS source_record_id,
                    u.city_name AS city_name, coalesce(u.honor_tags, []) AS honor_tags,
                    disciplines, majors
             """,
@@ -661,8 +736,11 @@ class GraphReasoningEngine:
         )
         by_id = {r["entity_id"]: r for r in rows}
         ordered = [by_id[u] for u in uids if u in by_id]
-        if len(ordered) < 2:
-            return [], empty_subgraph(), {}
+        if len(ordered) != len(uids):
+            return [], empty_subgraph(), {
+                "operation": ir.operation, "missing_entity_ids": [uid for uid in uids if uid not in by_id],
+                "message": "部分高校在当前图谱快照中缺少可核对记录，无法计算完整的集合对比。",
+            }
 
         for u in ordered:
             sg.add_node(u["entity_id"], u["name"], "University", role="seed")
@@ -726,7 +804,7 @@ class GraphReasoningEngine:
             "per_school": unique_summary,
         }
         ev = Evidence(
-            evidence_id=_stable_id("gcmp", {"uids": uids}),
+            evidence_id=_stable_id("gcmp", {"version": self.data_version, "uids": uids, "payload": compare_payload}),
             entity_id=ordered[0]["entity_id"],
             entity_type="University",
             title=" vs ".join(u["name"] for u in ordered) + "（图谱集合对比）",
@@ -735,6 +813,10 @@ class GraphReasoningEngine:
             field_path="graph_set_compare",
             data_version=self.data_version,
             source_kind="graph",
+            source_records=[
+                SourceRecord(role="school", record_id=u["entity_id"], source_record_id=u.get("source_record_id"))
+                for u in ordered
+            ],
         )
         return (
             [ev],
@@ -947,6 +1029,8 @@ class GraphReasoningEngine:
                 {
                     "operation": ir.operation,
                     "found": False,
+                    "hops": [{"step": "fractional_table", "status": "no_match"},
+                             {"step": "related_scores", "status": "skipped_missing_table"}],
                     "available_tables": available,
                     "message": "该省该年没有符合所选考生类别与层次的一分一段表。"
                     + (f"可用口径包括 {choices}。" if choices else "该年缺少可用历史分段表。"),
@@ -976,6 +1060,8 @@ class GraphReasoningEngine:
                 {
                     "operation": ir.operation,
                     "found": False,
+                    "hops": [{"step": "score_band", "status": "no_match"},
+                             {"step": "related_scores", "status": "skipped_missing_band"}],
                     "message": f"所选历史表没有覆盖 {score:g} 分的分段，无法核对该分数的历史位次。",
                 },
             )
@@ -1004,7 +1090,7 @@ class GraphReasoningEngine:
         }
         evidence = [
             Evidence(
-                evidence_id=_stable_id("frac", {"table_id": table_id, "band": matched_band["score_label"]}),
+                evidence_id=_stable_id("frac", {"table_id": table_id, "band": matched_band["score_label"], "version": self.data_version}),
                 entity_id=ir.score_province_id,
                 entity_type="Province",
                 title=f"{province_name} {table['year']}年 {table['category']}({table['degree']}) 一分一段",
@@ -1020,50 +1106,67 @@ class GraphReasoningEngine:
         # 基于历史累计位次（或分数段）在图谱中联动查询同年份同生源地附近的历史高校录取记录
         cum_rank = matched_band.get("cumulative")
         rank_window = None
+        linkage_run = None
+        linkage_status = "skipped_not_requested" if not ir.rank_linkage else "skipped_missing_rank"
         if ir.rank_linkage and cum_rank is not None and cum_rank > 0:
             r_low = max(1, int(cum_rank * 0.85))
             r_high = int(cum_rank * 1.15)
             rank_window = {"min": r_low, "max": r_high, "center": cum_rank}
-            linked = await self.repo._read(
-                """
-                MATCH (s:ScoreRecord {province_id: $pid, year: $year})
-                WHERE s.rank IS NOT NULL AND s.rank >= $r_low AND s.rank <= $r_high
-                  AND s.category = $category
-                  AND ($batch IS NULL OR s.batch = $batch)
-                MATCH (u:University {entity_id: s.university_id})
-                WHERE ($target_pid IS NULL OR u.province_id = $target_pid)
-                  AND (size($honors) = 0 OR all(h IN $honors WHERE h IN coalesce(u.honor_tags, [])))
-                  AND (($major_id IS NULL AND $offering_id IS NULL) OR EXISTS {
-                        MATCH (u)-[:OFFERS]->(m:MajorOffering)
-                        WHERE m.entity_id = $offering_id OR EXISTS {
-                             MATCH (m)-[:INSTANCE_OF]->(concept:MajorConcept)
-                             WHERE $major_id IS NOT NULL AND (concept.entity_id = $major_id OR concept.name = $major_name)
-                        }
-                      })
-                WITH u, s, abs(s.rank - $target_rank) AS diff
-                ORDER BY diff ASC, u.normalized_name ASC
-                WITH u, collect(s{.record_id,.year,.category,.batch,.enrollment_type,.score,.rank,.low_score_raw,.source_record_id})[0] AS rec, min(diff) AS best_diff
-                ORDER BY best_diff ASC
-                LIMIT $limit
-                RETURN u.entity_id AS uid, u.name AS uname, u.province_name AS upname,
-                       coalesce(u.honor_tags, []) AS honors, rec
-                """,
-                {
-                    "pid": ir.score_province_id,
-                    "year": table["year"],
-                    "r_low": r_low,
-                    "r_high": r_high,
-                    "target_rank": cum_rank,
-                    "category": table["category"],
-                    "batch": ir.batch,
-                    "target_pid": ir.province_id,
-                    "honors": ir.honors,
-                    "major_id": ir.major_concept_id,
-                    "major_name": ir.major_name,
-                    "offering_id": ir.major_offering_id,
-                    "limit": min(6, ir.limit),
-                },
-            )
+            async def fetch_linked():
+                return await self.repo._read(
+                    """
+                    MATCH (s:ScoreRecord {province_id: $pid, year: $year})
+                    WHERE s.rank IS NOT NULL AND s.rank >= $r_low AND s.rank <= $r_high
+                          AND s.category = $category
+                      AND (($degree = '本科' AND s.batch CONTAINS '本科')
+                        OR ($degree = '专科' AND (s.batch CONTAINS '专科' OR s.batch CONTAINS '高职')))
+                      AND ($batch IS NULL OR s.batch = $batch)
+                      AND ($enrollment_type IS NULL OR s.enrollment_type = $enrollment_type)
+                    MATCH (u:University {entity_id: s.university_id})
+                    WHERE ($target_pid IS NULL OR u.province_id = $target_pid)
+                      AND (size($honors) = 0 OR all(h IN $honors WHERE h IN coalesce(u.honor_tags, [])))
+                      AND (($major_id IS NULL AND $offering_id IS NULL) OR EXISTS {
+                            MATCH (u)-[:OFFERS]->(m:MajorOffering)
+                            WHERE m.entity_id = $offering_id OR EXISTS {
+                                 MATCH (m)-[:INSTANCE_OF]->(concept:MajorConcept)
+                                 WHERE $major_id IS NOT NULL AND (concept.entity_id = $major_id OR concept.name = $major_name)
+                            }
+                          })
+                    WITH u, s, abs(s.rank - $target_rank) AS diff
+                    ORDER BY diff ASC, u.normalized_name ASC
+                    WITH u, collect(s{.record_id,.year,.category,.batch,.enrollment_type,.score,.rank,.low_score_raw,.source_record_id})[0] AS rec, min(diff) AS best_diff
+                    ORDER BY best_diff ASC
+                    LIMIT $limit
+                    RETURN u.entity_id AS uid, u.name AS uname, u.province_name AS upname,
+                           coalesce(u.honor_tags, []) AS honors, rec
+                    """,
+                    {
+                        "pid": ir.score_province_id,
+                        "year": table["year"],
+                        "r_low": r_low,
+                        "r_high": r_high,
+                        "target_rank": cum_rank,
+                        "category": table["category"],
+                        "degree": table["degree"],
+                        "batch": ir.batch,
+                        "enrollment_type": ir.enrollment_type,
+                        "target_pid": ir.province_id,
+                        "honors": ir.honors,
+                        "major_id": ir.major_concept_id,
+                        "major_name": ir.major_name,
+                        "offering_id": ir.major_offering_id,
+                        "limit": min(6, ir.limit),
+                    },
+                )
+            if self.channels is None:
+                linked = await fetch_linked()
+            else:
+                linked, linkage_run = await self.channels.run("rank_linkage", fetch_linked, self.search_timeout)
+            if linkage_run and linkage_run["status"] in UNAVAILABLE:
+                linkage_status = "unavailable"
+            else:
+                linkage_status = "matched" if linked else "no_match"
+            linked = linked or []
             for row in linked:
                 rec = row["rec"]
                 sg.add_node(row["uid"], row["uname"], "University", role="matched")
@@ -1089,6 +1192,18 @@ class GraphReasoningEngine:
                         source_kind="structured",
                     )
                 )
+        message = None
+        if linkage_status == "unavailable":
+            message = "已核对一分一段历史位次，附近位次的院校查询暂时不可用。"
+        elif ir.rank_linkage and rank_window is None:
+            message = "此分段缺少可用的累计位次，无法查询附近历史院校。"
+        elif rank_window:
+            message = (
+                f"使用同年、同生源地、同类别且能从批次确认同层次的记录，"
+                f"在 {rank_window['min']}–{rank_window['max']} 位次范围内筛选。"
+            )
+            if linkage_status == "no_match":
+                message += "历史库中未找到符合口径的院校记录。"
         return (
             evidence,
             sg.to_dict(),
@@ -1100,12 +1215,13 @@ class GraphReasoningEngine:
                 "linked_schools": len(evidence) - 1,
                 "rank_window": rank_window,
                 "exact_match": True,
-                "message": (
-                    f"附近位次按同年、同生源地、同类别的历史院校最低位次筛选，范围 {rank_window['min']}–{rank_window['max']}。"
-                    + ("这个范围内没有符合条件的院校录取记录。" if len(evidence) == 1 else "")
-                    if rank_window
-                    else None
-                ),
+                "message": message,
+                "rank_linkage_run": linkage_run,
+                "hops": [
+                    {"step": "score_band_to_rank", "status": "matched", "evidence_ids": [evidence[0].evidence_id]},
+                    {"step": "rank_to_historical_schools", "status": linkage_status,
+                     "evidence_ids": [e.evidence_id for e in evidence[1:]]},
+                ],
             },
         )
 
@@ -1126,6 +1242,9 @@ class GraphReasoningEngine:
               AND ($year IS NULL OR s.year = $year)
               AND ($category IS NULL OR s.category = $category)
               AND ($batch IS NULL OR s.batch = $batch)
+              AND ($enrollment_type IS NULL OR s.enrollment_type = $enrollment_type)
+              AND ($score_min IS NULL OR s.score >= $score_min)
+              AND ($score_max IS NULL OR s.score <= $score_max)
             OPTIONAL MATCH (p:Province {entity_id: s.province_id})
             RETURN o.entity_id AS oid, o.name AS oname, p.name AS province_name, p.entity_id AS pid,
                    s{.record_id,.year,.category,.batch,.enrollment_type,.score,.rank,.low_score_raw,.source_record_id} AS rec
@@ -1141,6 +1260,9 @@ class GraphReasoningEngine:
                 "year": ir.year,
                 "category": ir.category,
                 "batch": ir.batch,
+                "enrollment_type": ir.enrollment_type,
+                "score_min": ir.score_min if ir.score_min is not None else ir.score_exact,
+                "score_max": ir.score_max if ir.score_max is not None else ir.score_exact,
                 "limit": min(6, ir.limit),
             },
         )

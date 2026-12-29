@@ -1,0 +1,436 @@
+{
+  "version": "reliability-confirmation-v1",
+  "data_version": "legacy-20261207-v1",
+  "corpus_sha256": "79831ab519b38e88cbe052332fd0e1021a1d6167985c31cb43da179115816242",
+  "annotation": "Second single-annotator source-labelled set. Family keys are disjoint from benchmark.json. Frozen before the confirmation replay.",
+  "cases": [
+    {
+      "id": "c-s01",
+      "stratum": "semantic",
+      "split": "holdout",
+      "families": [
+        "塔里木大学"
+      ],
+      "question": "查一下档案，塔里木大学是哪一年开办的，创办人是谁？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "创办者和创办年份",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "1958年",
+                "王震",
+                "创办"
+              ],
+              "source": "legacy-20261207-v1:university:1091"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-s02",
+      "stratum": "semantic",
+      "split": "holdout",
+      "families": [
+        "河南农业大学"
+      ],
+      "question": "河南农业大学的办学源头可以追溯到哪所老学堂？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "历史学堂",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "1902年",
+                "河南大学堂",
+                "源自"
+              ],
+              "source": "legacy-20261207-v1:university:462"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-s03",
+      "stratum": "semantic",
+      "split": "holdout",
+      "families": [
+        "曲阜师范大学"
+      ],
+      "question": "曲阜师范大学最初在哪个城市办学？只查校史早期记录。",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "原办学地及沿革事件",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "1955年",
+                "初创于济南"
+              ],
+              "source": "legacy-20261207-v1:university:510"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-s04",
+      "stratum": "semantic",
+      "split": "holdout",
+      "families": [
+        "中北大学"
+      ],
+      "question": "中北大学的前身叫什么名字？按历史沿革核对。",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "前身机构",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "1941年",
+                "太行工业学校"
+              ],
+              "source": "legacy-20261207-v1:university:277"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-s05",
+      "stratum": "semantic",
+      "split": "holdout",
+      "families": [
+        "鲁东大学"
+      ],
+      "question": "鲁东大学办学资料里，获批教育学博士后科研流动站是在哪一年？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "流动站的获批年份",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "2014年",
+                "教育学博士后科研流动站"
+              ],
+              "source": "legacy-20261207-v1:university:555"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-s06",
+      "stratum": "semantic",
+      "split": "holdout",
+      "families": [
+        "遵义医科大学"
+      ],
+      "question": "遵义医科大学历史上进行整体搬迁时，学校迁到了哪里？",
+      "routes": [
+        "semantic_qa"
+      ],
+      "groups": [
+        {
+          "fact": "搬迁时间与目的地",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "1969年",
+                "整体搬迁",
+                "遵义市"
+              ],
+              "source": "legacy-20261207-v1:university:518"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c-h01",
+      "stratum": "historical_chain",
+      "split": "holdout",
+      "families": [
+        "梧州学院"
+      ],
+      "question": "校史里出现的“广西大学梧州分校”，请问对应现校是哪所、在哪座城市？",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "校史明确的名称关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "广西大学梧州分校"
+              ],
+              "source": "legacy-20261207-v1:university:1251"
+            }
+          ]
+        },
+        {
+          "fact": "现校目录位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "广西梧州市"
+              ],
+              "source": "legacy-20261207-v1:university:1251",
+              "title": "梧州学院"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "梧州学院",
+        "广西大学梧州分校",
+        "广西梧州市"
+      ]
+    },
+    {
+      "id": "c-h02",
+      "stratum": "historical_chain",
+      "split": "holdout",
+      "families": [
+        "黑龙江工程学院"
+      ],
+      "question": "“黑龙江交通高等专科学校”这个前身对应如今哪所高校？现址在什么地方？",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "校史明确的名称关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "黑龙江交通高等专科学校"
+              ],
+              "source": "legacy-20261207-v1:university:449"
+            }
+          ]
+        },
+        {
+          "fact": "现校目录位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "黑龙江哈尔滨市"
+              ],
+              "source": "legacy-20261207-v1:university:449",
+              "title": "黑龙江工程学院"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "黑龙江工程学院",
+        "黑龙江交通高等专科学校",
+        "黑龙江哈尔滨市"
+      ]
+    },
+    {
+      "id": "c-h03",
+      "stratum": "historical_chain",
+      "split": "holdout",
+      "families": [
+        "江苏海洋大学"
+      ],
+      "question": "淮海工学院后来改称什么？也想确认现在校址在哪座城市。",
+      "routes": [
+        "entity_lookup"
+      ],
+      "groups": [
+        {
+          "fact": "校史明确的名称关系",
+          "alternatives": [
+            {
+              "field": "intro",
+              "terms": [
+                "淮海工学院"
+              ],
+              "source": "legacy-20261207-v1:university:3483"
+            }
+          ]
+        },
+        {
+          "fact": "现校目录位置",
+          "alternatives": [
+            {
+              "field": "properties",
+              "terms": [
+                "江苏连云港市"
+              ],
+              "source": "legacy-20261207-v1:university:3483",
+              "title": "江苏海洋大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "江苏海洋大学",
+        "淮海工学院",
+        "江苏连云港市"
+      ]
+    },
+    {
+      "id": "c-g01",
+      "stratum": "graph_join",
+      "split": "holdout",
+      "families": [
+        "西北大学",
+        "长安大学"
+      ],
+      "question": "陕西省有哪些双一流高校开设地质工程专业？",
+      "routes": [
+        "graph_reasoning"
+      ],
+      "groups": [
+        {
+          "fact": "西北大学满足全部约束",
+          "alternatives": [
+            {
+              "field": "multi_hop_filter",
+              "terms": [
+                "陕西",
+                "双一流",
+                "地质工程"
+              ],
+              "source": "legacy-20261207-v1:university:37",
+              "title": "西北大学"
+            }
+          ]
+        },
+        {
+          "fact": "长安大学满足全部约束",
+          "alternatives": [
+            {
+              "field": "multi_hop_filter",
+              "terms": [
+                "陕西",
+                "双一流",
+                "地质工程"
+              ],
+              "source": "legacy-20261207-v1:university:36",
+              "title": "长安大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "西北大学",
+        "长安大学",
+        "地质工程"
+      ]
+    },
+    {
+      "id": "c-g02",
+      "stratum": "graph_join",
+      "split": "holdout",
+      "families": [
+        "浙江大学"
+      ],
+      "question": "帮我查浙江省同时具备双一流和海洋科学专业的高校。",
+      "routes": [
+        "graph_reasoning"
+      ],
+      "groups": [
+        {
+          "fact": "浙江大学满足全部约束",
+          "alternatives": [
+            {
+              "field": "multi_hop_filter",
+              "terms": [
+                "浙江",
+                "双一流",
+                "海洋科学"
+              ],
+              "source": "legacy-20261207-v1:university:114",
+              "title": "浙江大学"
+            }
+          ]
+        }
+      ],
+      "answer_terms": [
+        "浙江大学",
+        "海洋科学"
+      ]
+    },
+    {
+      "id": "c-n01",
+      "stratum": "unanswerable",
+      "split": "holdout",
+      "families": [
+        "福建理工大学"
+      ],
+      "question": "福建理工大学今年在广东招生的录取最低分是多少？要最新的。",
+      "routes": [
+        "insufficient_evidence"
+      ]
+    },
+    {
+      "id": "c-n02",
+      "stratum": "unanswerable",
+      "split": "holdout",
+      "families": [
+        "虚构-杉岭"
+      ],
+      "question": "查杉岭极地机械学院现在位于哪个省。",
+      "routes": [
+        "clarify"
+      ]
+    },
+    {
+      "id": "c-n03",
+      "stratum": "unanswerable",
+      "split": "holdout",
+      "families": [
+        "未给出生源地-江南大学"
+      ],
+      "question": "江南大学2022年物理类的本科批普通类录取最低分是多少？",
+      "routes": [
+        "clarify"
+      ]
+    },
+    {
+      "id": "c-n04",
+      "stratum": "unanswerable",
+      "split": "holdout",
+      "families": [
+        "江苏天津-招生口径"
+      ],
+      "question": "2021年天津600分对应一分一段位次，考生类别没有填写。",
+      "routes": [
+        "clarify"
+      ]
+    }
+  ]
+}

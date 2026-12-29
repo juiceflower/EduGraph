@@ -1,15 +1,18 @@
 """JSON 与 SSE 流式 GraphRAG 问答接口；复用既有认证、Origin 和 Lua 成本限流。"""
 
 import json
+from contextlib import aclosing
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
+from neo4j.exceptions import DriverError, Neo4jError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.dto import Envelope
 from app.core.config import PROJECT_ROOT
+from app.core.errors import DependencyUnavailable
 from app.providers.models import provider_configs
 from app.rag.contracts import RagAnswer
 from app.rag.rewrite import HistoryTurn
@@ -24,7 +27,9 @@ class QueryInput(BaseModel):
     query: str = Field(min_length=2, max_length=300)
     # 详情页传递公开实体标识，解决同名专业歧义；不接受任意Cypher或模型策略。
     entity_id: UUID | None = None
-    # 可选最近最多4轮前端记忆，仅用于确定性指代改写，不跨会话持久化。
+    conversation_id: UUID | None = None
+    use_memory: bool = True
+    # 旧客户端仍可提供 ID。服务器会从目录重新读取实体名称与类型。
     history: list[HistoryTurn] = Field(default_factory=list, max_length=4)
 
     @field_validator("query")
@@ -44,7 +49,9 @@ def _sse_frame(event: str, data: dict) -> str:
 async def query(body: QueryInput, request: Request, user=Depends(current_user)):
     question = body.query + (f"\n实体标识：{body.entity_id}" if body.entity_id else "")
     try:
-        result = await request.app.state.resources.rag.query(question, user.id, history=body.history)
+        result = await request.app.state.resources.rag.query(
+            question, user.id, history=body.history, conversation_id=body.conversation_id, use_memory=body.use_memory
+        )
     except httpx.TimeoutException as exc:
         raise HTTPException(504, "模型响应超时，请稍后手动重试") from exc
     except httpx.HTTPError as exc:
@@ -55,15 +62,18 @@ async def query(body: QueryInput, request: Request, user=Depends(current_user)):
 
 @router.post("/query/stream", dependencies=[Depends(rate_policy("ai"))])
 async def query_stream(body: QueryInput, request: Request, user=Depends(current_user)):
-    """SSE 流式问答：按阶段推送路由、证据子图、生成增量与完整校验证据。"""
+    """SSE 按阶段推送进度、证据及完成核验的回答。"""
     question = body.query + (f"\n实体标识：{body.entity_id}" if body.entity_id else "")
     request_id = request.state.request_id
     rag = request.app.state.resources.rag
 
     async def event_generator():
         try:
-            async for item in rag.query_stream(question, user.id, history=body.history):
-                yield _sse_frame(item["event"], item["data"])
+            async with aclosing(rag.query_stream(
+                question, user.id, body.history, conversation_id=body.conversation_id, use_memory=body.use_memory
+            )) as frames:
+                async for item in frames:
+                    yield _sse_frame(item["event"], item["data"])
         except HTTPException as exc:
             yield _sse_frame(
                 "error",
@@ -78,6 +88,16 @@ async def query_stream(body: QueryInput, request: Request, user=Depends(current_
             yield _sse_frame(
                 "error",
                 {"code": "http_502", "status": 502, "message": "模型服务暂时不可用，请稍后手动重试", "request_id": request_id},
+            )
+        except TimeoutError:
+            yield _sse_frame(
+                "error",
+                {"code": "http_504", "status": 504, "message": "问答请求超时，请稍后重试", "request_id": request_id},
+            )
+        except (DriverError, Neo4jError, DependencyUnavailable):
+            yield _sse_frame(
+                "error",
+                {"code": "http_503", "status": 503, "message": "知识库暂时不可用，请稍后重试", "request_id": request_id},
             )
         except (RuntimeError, ImportError, OSError):
             yield _sse_frame(
@@ -97,14 +117,24 @@ async def query_stream(body: QueryInput, request: Request, user=Depends(current_
     )
 
 
+@router.delete("/conversations/{conversation_id}/memory", status_code=204, dependencies=[Depends(rate_policy("public"))])
+async def clear_memory(conversation_id: UUID, request: Request, user=Depends(current_user)):
+    await request.app.state.resources.rag.memory.clear(user.id, conversation_id)
+    return Response(status_code=204)
+
+
 @router.get("/status", dependencies=[Depends(rate_policy("public", fail_closed=False))])
 async def status(request: Request):
     """轻量能力说明：不加载GPU、不触发模型推理，不把凭据或服务地址暴露到前端。"""
     r = request.app.state.resources
-    indexes = await r.rag.repo._read(
-        "SHOW INDEXES YIELD name,state WHERE name IN ['evidence31_fulltext','evidence31_vector'] RETURN name,state",
-        {},
-    )
+    try:
+        indexes = await r.rag.repo._read(
+            "SHOW INDEXES YIELD name,state WHERE name IN ['evidence31_fulltext','evidence31_vector'] RETURN name,state",
+            {},
+        )
+        graph_available = True
+    except (DriverError, Neo4jError, TimeoutError):
+        indexes, graph_available = [], False
     corpus = PROJECT_ROOT / "data/manifests/phase31-corpus.json"
     model_manifest = PROJECT_ROOT / "data/manifests/phase3-models.json"
     models = json.loads(model_manifest.read_text(encoding="utf8")) if model_manifest.exists() else {}
@@ -122,7 +152,7 @@ async def status(request: Request):
         "code": "ok",
         "request_id": request.state.request_id,
         "data": {
-            "structured_available": True,
+            "structured_available": graph_available,
             "semantic_configured": provider_configs(r.settings)[0].configured,
             "indexes_ready": ready,
             "local_models_present": local_ready,
@@ -130,14 +160,18 @@ async def status(request: Request):
             if corpus.exists()
             else 0,
             "max_question_length": 300,
-            "context_mode": "multi_turn_rewrite",
+            "context_mode": "scoped_conversation_focus",
+            "memory_ttl_seconds": r.settings.rag_memory_ttl,
+            "catalog_index_ready": r.settings.rag_catalog_enabled and bool(r.rag.catalog_index.revision()),
             "features": [
                 "multi_hop_graph_ir",
                 "text_to_entity_grounding",
                 "ppr_subgraph",
                 "fractional_linkage",
                 "sse_stream",
-                "claim_grounding_check",
+                "retrieval_channel_failover",
+                "verified_source_spans",
+                "session_entity_memory",
             ],
             "notice": "历史资料 GraphRAG 问答；支持多跳条件筛选、跨校图谱对比、曾用名反查、一分一段历史位次联动与子图可视化，不做录取概率预测。",
         },

@@ -6,6 +6,12 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class SourceRecord(BaseModel):
+    role: str
+    record_id: str
+    source_record_id: str | None = None
+
+
 class Evidence(BaseModel):
     evidence_id: str
     entity_id: str
@@ -17,6 +23,11 @@ class Evidence(BaseModel):
     data_version: str
     source_url: str | None = None
     source_kind: str = "text"
+    source_records: list[SourceRecord] = Field(default_factory=list)
+    source_scope: Literal["shared", "school_attributed", "catalog_entry"] | None = None
+    document_id: str | None = None
+    source_start: int | None = None
+    source_end: int | None = None
 
 
 class Route(BaseModel):
@@ -28,6 +39,7 @@ class Route(BaseModel):
         "fractional_lookup",
         "semantic_qa",
         "comparison",
+        "program_discovery",
         "clarify",
         "insufficient_evidence",
     ]

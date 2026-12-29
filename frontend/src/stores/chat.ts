@@ -2,32 +2,30 @@ import { defineStore } from 'pinia'
 import { ref,computed,watch } from 'vue'
 import { failureFromStatus,type ChatTurn,type RagAnswer,type SubgraphData,type Evidence } from '../chat'
 import { useAuthStore } from './auth'
+import { api } from '../api'
 
 export const useChatStore=defineStore('chat',()=>{
   const auth=useAuthStore(),turns=ref<ChatTurn[]>([]),draft=ref('')
   const context=ref<{entity_id:string;name:string;type:string}>()
   const multiTurn=ref(true)
-  const pending=computed(()=>turns.value.some(t=>t.status==='pending'||t.status==='streaming'))
+  const conversationId=ref<string>()
+  const clearing=ref(false),clearError=ref('')
+  const pending=computed(()=>clearing.value||turns.value.some(t=>t.status==='pending'||t.status==='streaming'))
+  const hasConversation=computed(()=>!!conversationId.value)
+  const storageKey=(userId:string|number)=>`edugraph:chat:${userId}`
 
-  // 内容仅在内存里保留；离开问答页再返回仍能阅读，退出或换账号立即清空。
   watch(()=>auth.user?.id,(next,previous)=>{
-    if(previous&&previous!==next){turns.value=[];draft.value='';context.value=undefined}
-  },{flush:'sync'})
+    if(previous&&previous!==next){
+      sessionStorage.removeItem(storageKey(previous))
+      turns.value=[];draft.value='';context.value=undefined;clearError.value=''
+    }
+    conversationId.value=next?sessionStorage.getItem(storageKey(next))||undefined:undefined
+    multiTurn.value=!next||sessionStorage.getItem(`${storageKey(next)}:memory`)!=='off'
+  },{flush:'sync',immediate:true})
 
-  function buildHistory(excludeId:string){
-    if(!multiTurn.value)return []
-    return turns.value
-      .filter(t=>t.id!==excludeId&&t.status==='answered'&&t.result)
-      .slice(-4)
-      .map(t=>({
-        query:t.question,
-        entities:(t.result?.entities||[]).slice(0,6).map(e=>({
-          entity_id:e.entity_id,
-          name:e.name,
-          type:e.type||'University',
-        })),
-      }))
-  }
+  watch(multiTurn,enabled=>{
+    if(auth.user)sessionStorage.setItem(`${storageKey(auth.user.id)}:memory`,enabled?'on':'off')
+  },{flush:'sync'})
 
   async function send(existing?:ChatTurn){
     const question=(existing?.question||draft.value).trim(),userId=auth.user?.id
@@ -41,7 +39,6 @@ export const useChatStore=defineStore('chat',()=>{
     active.started=Date.now()
     active.stageLabel='正在连接 GraphRAG 推理管线…'
     active.rewrittenQuery=undefined
-    active.streamText=''
     active.liveSubgraph=undefined
     active.liveEvidence=undefined
 
@@ -49,6 +46,10 @@ export const useChatStore=defineStore('chat',()=>{
     const timeoutId=setTimeout(()=>controller.abort(),115000)
 
     try{
+      if(multiTurn.value&&!conversationId.value){
+        conversationId.value=crypto.randomUUID()
+        sessionStorage.setItem(storageKey(userId),conversationId.value)
+      }
       const response=await fetch('/api/v1/rag/query/stream',{
         method:'POST',
         credentials:'same-origin',
@@ -56,7 +57,8 @@ export const useChatStore=defineStore('chat',()=>{
         body:JSON.stringify({
           query:question,
           entity_id:turn.context?.entity_id||null,
-          history:buildHistory(active.id),
+          conversation_id:multiTurn.value?conversationId.value:null,
+          use_memory:multiTurn.value,
         }),
         signal:controller.signal,
       })
@@ -98,14 +100,10 @@ export const useChatStore=defineStore('chat',()=>{
           if(payload.rewritten_query)active.rewrittenQuery=payload.rewritten_query
           if(payload.subgraph)active.liveSubgraph=payload.subgraph as SubgraphData
           if(Array.isArray(payload.evidence))active.liveEvidence=payload.evidence as Evidence[]
-        }else if(eventName==='delta'){
-          active.status='streaming'
-          active.streamText=(active.streamText||'')+(payload.text||'')
         }else if(eventName==='done'){
           active.result=payload as RagAnswer
           active.status='answered'
           active.stageLabel=undefined
-          active.streamText=undefined
           finished=true
         }else if(eventName==='error'){
           active.error=failureFromStatus(payload.status||502,payload.message,payload.request_id)
@@ -142,6 +140,22 @@ export const useChatStore=defineStore('chat',()=>{
     }
   }
 
-  function clear(){if(!pending.value){turns.value=[];draft.value=''}}
-  return {turns,draft,context,multiTurn,pending,send,clear}
+  async function clear(){
+    if(pending.value)return false
+    const userId=auth.user?.id,id=conversationId.value
+    clearError.value=''
+    clearing.value=true
+    try{
+      if(id&&userId)await api.delete(`/rag/conversations/${encodeURIComponent(id)}/memory`,{quiet:true})
+      if(auth.user?.id!==userId)return false
+      if(userId)sessionStorage.removeItem(storageKey(userId))
+      conversationId.value=undefined
+      turns.value=[];draft.value=''
+      return true
+    }catch{
+      clearError.value='暂时无法清除会话记忆，请稍后重试。'
+      return false
+    }finally{clearing.value=false}
+  }
+  return {turns,draft,context,multiTurn,pending,hasConversation,clearing,clearError,send,clear}
 })

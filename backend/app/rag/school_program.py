@@ -138,7 +138,7 @@ def _indexed(row: dict, field: str, entity: dict, entity_type: str, version: str
 
 
 async def retrieve_school_program(
-    repo, school: dict, request: dict, version: str
+    repo, school: dict, request: dict, version: str, run_channel=None
 ) -> tuple[list[Evidence], dict, dict]:
     """按学校简介与校内历史培养说明分别取证，每类至多返回一条。"""
 
@@ -186,7 +186,12 @@ async def retrieve_school_program(
             },
         )
 
-    school_rows, offerings = await asyncio.gather(profile(), program())
+    if run_channel is None:
+        school_rows, offerings = await asyncio.gather(profile(), program())
+    else:
+        school_rows, offerings = await asyncio.gather(
+            run_channel("school_intro", profile), run_channel("school_offering", program),
+        )
     overview = (
         _indexed(school_rows[0], "intro", school_rows[0]["entity"], "University", version)
         if school_rows
@@ -195,7 +200,7 @@ async def retrieve_school_program(
     selected = None
     graph = SubgraphAccumulator()
     graph.add_node(school["entity_id"], school["name"], "University", role="seed")
-    for row in offerings:
+    for row in offerings or []:
         entity = row["entity"]
         evidence = _indexed(row, "description", entity, "MajorOffering", version)
         if evidence and any(word in evidence.text for word in request["terms"]):
@@ -209,7 +214,9 @@ async def retrieve_school_program(
         entity = row["entity"]
         graph.add_node(entity["entity_id"], entity["name"], "MajorOffering")
         graph.add_edge(school["entity_id"], entity["entity_id"], "OFFERS", row["provenance"] or "graph")
-    if selected:
+    if offerings is None:
+        status = "unavailable"
+    elif selected:
         status = "matched"
     elif request.get("dated_timetable"):
         status = "unsupported_detail"
@@ -220,6 +227,7 @@ async def retrieve_school_program(
     meta = {
         **request,
         "overview": overview.evidence_id if overview else None,
+        "overview_unavailable": school_rows is None,
         "program": selected.evidence_id if selected else None,
         "program_name": selected.title if selected else request["name"],
         "program_status": status,
@@ -229,7 +237,7 @@ async def retrieve_school_program(
 
 def _excerpt(text: str, terms: tuple[str, ...] | list[str], limit: int = 230) -> str:
     """从原文挑相关句，正文可简短展示，抽屉仍可查看原证据。"""
-    sentences = [line.strip() for line in re.split(r"(?<=[。；！？])|\n+", text) if line.strip()]
+    sentences = [re.sub(r"\s+", " ", line).strip() for line in re.split(r"(?<=[。；！？])", text) if line.strip()]
     ranked = sorted(range(len(sentences)), key=lambda i: (-sum(t in sentences[i] for t in terms), i))
     used, length = [], 0
     for i in ranked:
@@ -260,8 +268,12 @@ def format_school_program(evidence: list[dict], meta: dict) -> str:
     if intro:
         lines.append(f"{_excerpt(intro['text'], PROFILE_TERMS)} [{intro['evidence_id']}]")
     else:
-        lines.append("现有资料缺少可核对的学校简介。")
-    lines.append("\n**本校专业培养内容**")
+        lines.append("学校简介查询暂时不可用。" if meta.get("overview_unavailable") else "现有资料缺少可核对的学校简介。")
+    shared = meta.get("program_shared_schools", 0)
+    if shared:
+        lines.append(f"\n**已核对本校开设，培养原文为通用专业资料**（{shared} 所高校的目录使用相同文本）")
+    else:
+        lines.append("\n**本校专业培养内容**（目录资料）")
     if program:
         name = program["title"].replace("[", "【").replace("]", "】").replace("*", "＊")
         lines.append(f"{name}：{_excerpt(program['text'], meta['terms'])} [{program['evidence_id']}]")
@@ -272,6 +284,7 @@ def format_school_program(evidence: list[dict], meta: dict) -> str:
                 "no_offering": "当前图谱没有匹配到本校的相应专业开设记录。",
                 "no_description": "已找到该校开设记录，但缺少能回答该问题的培养原文。",
                 "unsupported_detail": "现有历史专业说明无法核对指定年份的逐学期课程表。请以该校当年发布的培养方案为准。",
+                "unavailable": "本校专业开设与培养资料查询暂时不可用。",
             }[meta["program_status"]]
         )
     lines.append("\n以上为历史资料摘录。")

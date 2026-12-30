@@ -2,8 +2,8 @@
   <img src="docs/evidence/portfolio/cover.webp" alt="EduGraph" width="100%">
 </p>
 
-<p align="center"><strong>高校知识图谱与可溯源问答</strong></p>
-<p align="center">从高校和专业检索，到历史录取与位次核对，每一步都能回到来源记录。</p>
+<p align="center"><strong>高校知识图谱与 Agentic GraphRAG</strong></p>
+<p align="center">查高校、专业和历史录取，把多步推理结果追溯到原始记录。</p>
 
 <p align="center">
   <strong>2,889</strong> 所高校&emsp;·&emsp;
@@ -21,24 +21,24 @@
 ## 界面预览
 
 <p align="center">
-  <a href="docs/evidence/portfolio/home.png"><img src="docs/evidence/portfolio/home.png" alt="项目首页，包含高校与专业搜索入口" width="48%"></a>
+  <a href="docs/evidence/portfolio/home.webp"><img src="docs/evidence/portfolio/home.webp" alt="项目首页，包含高校与专业搜索入口" width="48%"></a>
   &nbsp;
-  <a href="docs/evidence/portfolio/rag-evidence.png"><img src="docs/evidence/portfolio/rag-evidence.png" alt="GraphRAG 问答，通过引用打开高校所在地记录" width="48%"></a>
-  <br><sub>项目首页&emsp;·&emsp;GraphRAG 问答与引用</sub>
+  <a href="docs/evidence/portfolio/rag-evidence.webp"><img src="docs/evidence/portfolio/rag-evidence.webp" alt="Agentic 跨校问答的六次只读工具调用轨迹与编号引用" width="48%"></a>
+  <br><sub>项目首页&emsp;·&emsp;Agentic 问答与取证轨迹</sub>
 </p>
 
 <p align="center">
-  <a href="docs/evidence/portfolio/universities.png"><img src="docs/evidence/portfolio/universities.png" alt="高校目录，支持按名称、地区与属性筛选" width="48%"></a>
+  <a href="docs/evidence/portfolio/universities.webp"><img src="docs/evidence/portfolio/universities.webp" alt="高校目录，支持按名称、地区与属性筛选" width="48%"></a>
   &nbsp;
-  <a href="docs/evidence/portfolio/graph.png"><img src="docs/evidence/portfolio/graph.png" alt="以北京大学为中心的高校与学科知识图谱" width="48%"></a>
+  <a href="docs/evidence/portfolio/graph.webp"><img src="docs/evidence/portfolio/graph.webp" alt="以北京大学为中心的高校与学科知识图谱" width="48%"></a>
   <br><sub>高校检索&emsp;·&emsp;知识图谱探索</sub>
 </p>
 
 <p align="center">
-  <a href="docs/evidence/portfolio/admissions.png"><img src="docs/evidence/portfolio/admissions.png" alt="历史录取分数表及筛选条件" width="48%"></a>
+  <a href="docs/evidence/portfolio/score-distribution.webp"><img src="docs/evidence/portfolio/score-distribution.webp" alt="一分一段记录及分数分布柱状图" width="48%"></a>
   &nbsp;
-  <a href="docs/evidence/portfolio/score-distribution.png"><img src="docs/evidence/portfolio/score-distribution.png" alt="一分一段记录及分数分布柱状图" width="48%"></a>
-  <br><sub>历史录取&emsp;·&emsp;一分一段分布</sub>
+  <a href="docs/evidence/portfolio/memory.webp"><img src="docs/evidence/portfolio/memory.webp" alt="长期偏好记忆，展示演示账号中 615 分被 640 分替代的历史记录" width="48%"></a>
+  <br><sub>一分一段分布&emsp;·&emsp;长期记忆与更替历史</sub>
 </p>
 
 ## 从问题到原始记录
@@ -58,18 +58,24 @@
 
 ```mermaid
 flowchart TD
-    Q["用户问题"] --> R["意图识别与实体定位"]
-    R -->|"选校、录取、位次"| C["参数化 Cypher 与同口径表查询"]
-    R -->|"校史、地点、校内培养"| E["校史原文 · 实体归属 · 目录字段"]
-    R -->|"课程、技能、岗位找专业"| P["上下文化专业索引 · 同文档证据拼接 · 本地 Qwen3 重排"]
-    R -->|"开放问答"| H["并行全文与向量 · 按名次融合"]
-    C --> A["带来源的结构化回答"]
-    E --> A
-    H --> G["补齐证据槽 · 按原文区间发布"]
-    A --> U["SSE 问答 · 来源记录与子图"]
+    Q["问题 · 回答模式 · 可选记忆"] --> R["意图识别与实体定位"]
+    R -->|"录取、位次、实体事实"| C["参数化 Cypher 与同口径查询"]
+    R -->|"原文、课程、岗位找专业"| H["全文 + BGE 向量 · 按实体或目录范围取证"]
+    R -->|"跨域复合问题"| P["Agentic 规划 · 并行调用只读工具"]
+    P --> E["L0 实体卡片 → L1 聚合画像 → L2 可溯源原文"]
+    H --> G["原文摘录或带引用归纳"]
+    E --> V["声明级核验 · 最多一次修正"]
+    V -->|"证据不足"| G
+    V --> U["SSE · 工具轨迹、引用与子图"]
+    C --> U
     G --> U
-    P --> U
 ```
+
+### Agentic GraphRAG 3.0
+
+常规事实、分数与位次走确定性查询。跨领域复合问题可进入有预算的工具循环，默认最多 **3 步、6 次工具调用**。六个强类型只读工具负责实体解析、选校筛选、跨校比较、历史录取与位次联查、按目标找专业和校内证据查询。同一轮可并行取证，SSE 的 `agent_step` 事件会显示实际工具调用。上下文按 L0 实体卡片、L1 聚合画像、L2 原文逐级加载。 [编排器](backend/app/rag/agent.py) · [只读工具](backend/app/rag/tools.py) · [分层上下文](backend/app/rag/context_tiers.py)
+
+对需要归纳的答复，系统把回答拆成声明，用确定性数字与实体检查，以及本地 Qwen3 的语义蕴含打分核对引用。证据不足时最多修正一次，仍无法支持时回退到可回查的原文区间或结构化记录。问答工作台可切换自动、Agentic 多步、归纳核验和仅原文摘录。 [声明核验](backend/app/rag/verifier.py) · [回答模式与 SSE](backend/app/api/rag.py)
 
 ### 查询计划与数据语义
 
@@ -83,17 +89,32 @@ flowchart TD
 
 历史分数、集合交集和位置沿用结构化记录。开放问答由模型选择候选原文编号，应用按原始证据中的字符区间还原引用。JSON 和 SSE 共用答案发布逻辑。前端先显示检索进度，核验后显示回答，点击引用可核对原文、来源记录、数据版本和相关图谱。 [原文核验](backend/app/rag/source_spans.py) · [问答 API](backend/app/api/rag.py) · [引用展示](frontend/src/components/RagAnswerView.vue)
 
-会话记忆默认保留两小时，按账号与对话隔离。追问只从已经核对的实体解析指代，用户可关闭记忆或清空当前对话。 [会话记忆](backend/app/rag/memory.py) · [工业界实现参考](docs/ARCHITECTURE.md#工业界实现参考)
+### 双层记忆与用户控制
+
+- **短期会话记忆。** Redis 按账号与对话保存已经核对的实体，默认保留两小时，用于解析「该校」「这个专业」等追问。用户可以关闭双层记忆，或清空当前会话的实体焦点。
+- **长期考情与偏好。** MySQL 的 `user_memory_fact` 只接收明确的第一人称陈述，例如生源地、科类、参考分数和专业兴趣。新分数从 615 更新到 640 时，旧值保留为「已更替」，后续查询读取当前值。用户可以查看当前与历史偏好，单条删除或清空。宫格里的考情是一组演示问句。 [记忆实现](backend/app/rag/memory.py) · [数据库迁移](backend/migrations/versions/c2a9f7d13b08_add_user_memory_fact.py)
 
 ### 按内容找专业
 
-独立的 SQLite FTS5 索引覆盖 26,014 条已校验的专业开设关系，含 36,867 段专业培养与就业原文。检索将文档标题、字段和已确认的院校范围用于召回。需要多个证据时在同一原文中查找完整的匹配片段，再串起原文、开设实例与高校。Qwen3 对候选进行本地重排，权重尚未准备时使用关键词排名。 [索引构建](scripts/build_content_index.py) · [检索与开设组装](backend/app/rag/catalog_discovery.py) · [模型清单](data/manifests/catalog-v8-ranker.json)
+独立目录索引覆盖 **26,014 条专业开设关系、36,867 段培养与就业资料**。新版将 SQLite FTS5 与同版本的 **BGE 768 维向量**并行召回，在向量排序前按学校、省份、培养层次等条件限定候选。通过加权 RRF 合并名次，再用本地 Qwen3 重排。结果把匹配原文、具体开设实例和高校连在一起。向量版本不一致时停用该通道。 [全文索引构建](scripts/build_content_index.py) · [向量索引构建](scripts/build_catalog_vectors.py) · [混合检索](backend/app/rag/catalog_discovery.py)
 
 ### 存储、导入和服务治理
 
 本地历史快照含 **142 万余节点、278 万余关系**，其中包括 **65.8 万条高校录取**和 **66.7 万条专业录取**。Neo4j 保存图谱与索引，MySQL 保存账号、收藏和搜索历史。导入按来源生成稳定 ID，分批事务提交并保存检查点，完整录取重放新增节点和关系均为零。Redis 分别提供公共 Cache Aside、按用户作用域隔离的问答缓存、会话和滑动窗口限流。热点回填使用带租约的锁，Lua 校验持有者，公共回源设并发上限。 [录取导入](scripts/import_admissions.py) · [缓存与回源](backend/app/services/cache.py) · [完整架构与技术设计](docs/ARCHITECTURE.md)
 
 ## 实测结果
+
+### 本轮 Agentic GraphRAG 3.0
+
+| 实验 | 结果 | 判定口径 |
+| --- | --- | --- |
+| **新学习目标找专业** | Top-1 **5/8 → 8/8**，Top-3 **7/8 → 8/8** | 8 道题没有命中维护的同义词，比对 FTS5 与「FTS5 + BGE + Qwen3」整条链路。另有 2 道域外负例，混合方案误召回 **0/2**。 |
+| **Agentic 多步与声明核验** | 三个案例的声明通过数为 **9/10、7/8、7/8** | 覆盖曾用名后跨校比较、倒装复合问法、历史位次与按目标找专业的并行工具调用。其中一个案例触发一次自修正。 |
+| **长期记忆与用户隔离** | 演示分数 **615 → 640**，旧值可追溯 | 两轮问答验证省份与科类沿用、参考分数更新。后端回归另覆盖不同账号的读取与删除隔离。 |
+
+结果来自这轮小样本、指定本地历史快照和模型配置。Top-1/Top-3 按预设专业名称关键词判定，声明通过数来自本地核验器。截图验收时另有一次跨域问答完成了工具调用，但未返回该案例预期的历史位次。功能发布的全量后端回归为 **200 项通过**。 [完整实验与失败边界](docs/EVALUATION.md#agentic-graphrag-30-首次-ood-评测与端到端实测) · [题集](eval/agentic_v3/ood_questions.json) · [运行脚本](eval/agentic_v3/run_ood_eval.py)
+
+### 此前的对照
 
 按内容反查专业的另一批冻结题中，前 3 条专业命中从 V7 的 **1/12** 提升到关键词版的 **9/12**、Qwen3 版的 **10/12**。三组均通过这批题中的 3 道拒答题。 [按内容找专业 A/B](docs/EVALUATION.md#按内容找专业-ab)
 

@@ -1,18 +1,57 @@
 import { defineStore } from 'pinia'
 import { ref,computed,watch } from 'vue'
-import { failureFromStatus,type ChatTurn,type RagAnswer,type SubgraphData,type Evidence } from '../chat'
+import {
+  failureFromStatus,
+  type AgentStep,
+  type AnswerMode,
+  type ChatTurn,
+  type Evidence,
+  type MemoryFact,
+  type RagAnswer,
+  type SubgraphData,
+} from '../chat'
 import { useAuthStore } from './auth'
-import { api } from '../api'
+import { api, data, type Items } from '../api'
 
 export const useChatStore=defineStore('chat',()=>{
   const auth=useAuthStore(),turns=ref<ChatTurn[]>([]),draft=ref('')
   const context=ref<{entity_id:string;name:string;type:string}>()
   const multiTurn=ref(true)
+  const answerMode=ref<AnswerMode>('auto')
   const conversationId=ref<string>()
   const clearing=ref(false),clearError=ref('')
+  const longTermMemories=ref<MemoryFact[]>([]),memoriesLoading=ref(false),showMemoryHistory=ref(false)
   const pending=computed(()=>clearing.value||turns.value.some(t=>t.status==='pending'||t.status==='streaming'))
   const hasConversation=computed(()=>!!conversationId.value)
   const storageKey=(userId:string|number)=>`edugraph:chat:${userId}`
+
+  async function loadMemories(includeHistory = showMemoryHistory.value){
+    if(!auth.user){longTermMemories.value=[];return}
+    memoriesLoading.value=true
+    try{
+      longTermMemories.value=(await data<Items<MemoryFact>>('/rag/memory', includeHistory ? { include_history: true } : undefined)).items||[]
+    }catch{
+      /* 长期记忆面板非阻断，加载失败时静默保留上次状态 */
+    }finally{memoriesLoading.value=false}
+  }
+
+  watch(showMemoryHistory,(next)=>{if(auth.user)loadMemories(next)})
+
+  async function deleteMemory(id:number){
+    if(!auth.user)return
+    try{
+      await api.delete(`/rag/memory/${id}`,{quiet:true})
+      longTermMemories.value=longTermMemories.value.filter(m=>m.id!==id)
+    }catch{}
+  }
+
+  async function clearLongTermMemories(){
+    if(!auth.user)return
+    try{
+      await api.delete('/rag/memory',{quiet:true})
+      longTermMemories.value=[]
+    }catch{}
+  }
 
   watch(()=>auth.user?.id,(next,previous)=>{
     if(previous&&previous!==next){
@@ -21,10 +60,18 @@ export const useChatStore=defineStore('chat',()=>{
     }
     conversationId.value=next?sessionStorage.getItem(storageKey(next))||undefined:undefined
     multiTurn.value=!next||sessionStorage.getItem(`${storageKey(next)}:memory`)!=='off'
+    const savedMode=next?sessionStorage.getItem(`${storageKey(next)}:mode`):null
+    answerMode.value=(savedMode==='agentic'||savedMode==='synthesis'||savedMode==='extractive')?savedMode:'auto'
+    if(next)loadMemories()
+    else longTermMemories.value=[]
   },{flush:'sync',immediate:true})
 
   watch(multiTurn,enabled=>{
     if(auth.user)sessionStorage.setItem(`${storageKey(auth.user.id)}:memory`,enabled?'on':'off')
+  },{flush:'sync'})
+
+  watch(answerMode,mode=>{
+    if(auth.user)sessionStorage.setItem(`${storageKey(auth.user.id)}:mode`,mode)
   },{flush:'sync'})
 
   async function send(existing?:ChatTurn){
@@ -37,8 +84,10 @@ export const useChatStore=defineStore('chat',()=>{
     active.status='pending'
     active.error=undefined
     active.started=Date.now()
-    active.stageLabel='正在连接 GraphRAG 推理管线…'
+    active.stageLabel='正在连接 Agentic GraphRAG 推理管线…'
     active.rewrittenQuery=undefined
+    active.agentSteps=[]
+    active.appliedMemories=[]
     active.liveSubgraph=undefined
     active.liveEvidence=undefined
 
@@ -59,6 +108,7 @@ export const useChatStore=defineStore('chat',()=>{
           entity_id:turn.context?.entity_id||null,
           conversation_id:multiTurn.value?conversationId.value:null,
           use_memory:multiTurn.value,
+          answer_mode:answerMode.value,
         }),
         signal:controller.signal,
       })
@@ -96,15 +146,22 @@ export const useChatStore=defineStore('chat',()=>{
         if(eventName==='stage'){
           active.stageLabel=payload.label||active.stageLabel
           if(payload.rewritten_query)active.rewrittenQuery=payload.rewritten_query
+        }else if(eventName==='agent_step'){
+          active.agentSteps=[...(active.agentSteps||[]),payload as AgentStep]
         }else if(eventName==='trace'){
           if(payload.rewritten_query)active.rewrittenQuery=payload.rewritten_query
           if(payload.subgraph)active.liveSubgraph=payload.subgraph as SubgraphData
           if(Array.isArray(payload.evidence))active.liveEvidence=payload.evidence as Evidence[]
+          if(Array.isArray(payload.applied_memories))active.appliedMemories=payload.applied_memories as MemoryFact[]
         }else if(eventName==='done'){
           active.result=payload as RagAnswer
           active.status='answered'
           active.stageLabel=undefined
           finished=true
+          const mem=payload?.retrieval_trace?.memory
+          if(mem&&Array.isArray(mem.long_term_updated)&&mem.long_term_updated.length){
+            loadMemories()
+          }
         }else if(eventName==='error'){
           active.error=failureFromStatus(payload.status||502,payload.message,payload.request_id)
           active.status='failed'
@@ -157,5 +214,8 @@ export const useChatStore=defineStore('chat',()=>{
       return false
     }finally{clearing.value=false}
   }
-  return {turns,draft,context,multiTurn,pending,hasConversation,clearing,clearError,send,clear}
+  return {
+    turns,draft,context,multiTurn,answerMode,pending,hasConversation,clearing,clearError,
+    longTermMemories,memoriesLoading,showMemoryHistory,loadMemories,deleteMemory,clearLongTermMemories,send,clear,
+  }
 })

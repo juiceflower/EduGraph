@@ -9,25 +9,25 @@ const emit = defineEmits<{ followUp: [node: SubgraphNode] }>()
 const activeNode = ref<SubgraphNode>()
 
 const CATEGORY_MAP: Record<string, { index: number; label: string; color: string }> = {
-  University: { index: 0, label: '高校', color: '#1f6b49' },
-  MajorConcept: { index: 1, label: '专业', color: '#2b7a9b' },
-  MajorOffering: { index: 1, label: '专业', color: '#2b7a9b' },
-  Discipline: { index: 2, label: '学科', color: '#8f6a32' },
-  MainDiscipline: { index: 2, label: '学科', color: '#8f6a32' },
-  SubDiscipline: { index: 2, label: '学科', color: '#8f6a32' },
-  Province: { index: 3, label: '地区', color: '#64748b' },
-  City: { index: 3, label: '地区', color: '#64748b' },
-  ScoreRecord: { index: 4, label: '历史录取/分段', color: '#b45309' },
-  MajorScoreRecord: { index: 4, label: '历史录取/分段', color: '#b45309' },
-  FractionalTable: { index: 4, label: '历史录取/分段', color: '#b45309' },
+  University: { index: 0, label: '高校', color: '#2455a8' },
+  MajorConcept: { index: 1, label: '专业', color: '#c45d3a' },
+  MajorOffering: { index: 1, label: '专业', color: '#c45d3a' },
+  Discipline: { index: 2, label: '学科', color: '#b57828' },
+  MainDiscipline: { index: 2, label: '学科', color: '#b57828' },
+  SubDiscipline: { index: 2, label: '学科', color: '#b57828' },
+  Province: { index: 3, label: '地区', color: '#786e65' },
+  City: { index: 3, label: '地区', color: '#786e65' },
+  ScoreRecord: { index: 4, label: '历史录取/分段', color: '#7a5299' },
+  MajorScoreRecord: { index: 4, label: '历史录取/分段', color: '#7a5299' },
+  FractionalTable: { index: 4, label: '历史录取/分段', color: '#7a5299' },
 }
 
 const categories = [
-  { name: '高校', itemStyle: { color: '#1f6b49' } },
-  { name: '专业', itemStyle: { color: '#2b7a9b' } },
-  { name: '学科', itemStyle: { color: '#8f6a32' } },
-  { name: '地区', itemStyle: { color: '#64748b' } },
-  { name: '历史录取/分段', itemStyle: { color: '#b45309' } },
+  { name: '高校', itemStyle: { color: '#2455a8' } },
+  { name: '专业', itemStyle: { color: '#c45d3a' } },
+  { name: '学科', itemStyle: { color: '#b57828' } },
+  { name: '地区', itemStyle: { color: '#786e65' } },
+  { name: '历史录取/分段', itemStyle: { color: '#7a5299' } },
 ]
 
 const roleLabels: Record<string, string> = {
@@ -52,14 +52,14 @@ const option = computed(() => {
       symbolSize: size,
       itemStyle:
         n.id === props.focusedNodeId
-          ? { borderColor: '#059669', borderWidth: 4 }
+          ? { borderColor: '#c45d3a', borderWidth: 4 }
           : evidence.has(n.id)
-            ? { borderColor: '#10b981', borderWidth: 2.5 }
+            ? { borderColor: '#2455a8', borderWidth: 2.5 }
             : n.role === 'seed'
-          ? { borderColor: '#f59e0b', borderWidth: 3 }
-          : n.role === 'shared'
-            ? { borderColor: '#10b981', borderWidth: 2.5 }
-            : undefined,
+              ? { borderColor: '#d97757', borderWidth: 3 }
+              : n.role === 'shared'
+                ? { borderColor: '#2455a8', borderWidth: 2.5 }
+                : undefined,
       label: {
         show: n.role === 'seed' || n.role === 'shared' || (props.subgraph?.nodes?.length || 0) <= 22,
         fontSize: n.role === 'seed' ? 12 : 10,
@@ -99,10 +99,10 @@ const option = computed(() => {
       },
     },
     legend: {
-      bottom: 4,
+      bottom: 6,
       itemWidth: 10,
       itemHeight: 10,
-      textStyle: { fontSize: 10 },
+      textStyle: { fontSize: 11 },
     },
     series: [
       {
@@ -116,10 +116,11 @@ const option = computed(() => {
         edgeSymbol: ['none', 'arrow'],
         edgeSymbolSize: [4, 7],
         emphasis: { focus: 'adjacency' },
+        labelLayout: { hideOverlap: true },
         force: {
-          repulsion: props.compact ? 170 : 230,
-          edgeLength: [55, 115],
-          gravity: 0.12,
+          repulsion: props.compact ? 210 : 280,
+          edgeLength: [65, 130],
+          gravity: 0.1,
         },
       },
     ],
@@ -145,7 +146,7 @@ const activeLink = computed(() =>
           <template v-if="subgraph.stats.ppr_applied"> · PPR 排序</template>
         </span>
       </div>
-      <small v-if="evidenceNodeIds?.length">绿色描边为已引用实体或记录，虚线为查询生成的对照关系</small>
+      <small v-if="evidenceNodeIds?.length">蓝色描边为已引用实体或记录，虚线为查询生成的对照关系</small>
       <small v-else>点击节点查看详情或追问</small>
     </div>
     <div class="subgraph-canvas">

@@ -18,11 +18,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.errors import DependencyUnavailable
 from app.core.metrics import cache_outcomes
 from app.providers.models import HTTPModelProvider, provider_configs
+from app.rag.agent import AgenticGraphRAG, is_complex_compositional_query
 from app.rag.aliases import UNIVERSITY_ALIASES, expand_university_aliases
 from app.rag.baseline_v11 import RagService as Baseline
 from app.rag.catalog_discovery import discover, discovery_request, format_discovery, plan_discovery
 from app.rag.catalog_index import CatalogIndex
 from app.rag.catalog_ranker import CatalogReranker
+from app.rag.catalog_vectors import CatalogVectorIndex
 from app.rag.contracts import Evidence, Route, citation_ids
 from app.rag.graph_ir import (
     GraphQueryIR,
@@ -37,7 +39,7 @@ from app.rag.grounding import (
     facet_supported,
     missing_facet_queries,
 )
-from app.rag.memory import ConversationMemory
+from app.rag.memory import ConversationMemory, LongTermMemory, extract_user_memory_facts
 from app.rag.plan import STRATEGY_VERSION, allocate, make_plan
 from app.rag.presentation import evidence_text
 from app.rag.retrieval import UNAVAILABLE, RetrievalChannels, record_channel
@@ -65,6 +67,7 @@ from app.rag.source_spans import (
     traceable,
 )
 from app.rag.text_search import search_text
+from app.rag.verifier import synthesize_and_verify
 from app.services.cache import query_hash
 
 router_diagnostic = ContextVar("rag_router_diagnostic", default=None)
@@ -133,8 +136,11 @@ class RagService(Baseline):
             self.repo, self.s.data_version, self.retrieval_channels, self.s.rag_search_timeout
         )
         self.memory = ConversationMemory(resources.redis, self.s.rag_memory_namespace, self.s.rag_memory_ttl)
+        self.long_term_memory = LongTermMemory(resources.sessions)
         self.catalog_index = CatalogIndex(self.s.rag_catalog_index)
+        self.catalog_vectors = CatalogVectorIndex(self.s.rag_catalog_vectors)
         self.catalog_ranker = CatalogReranker(self.s, self.models._thread)
+        self.agentic = AgenticGraphRAG(self)
         self._catalog_warmup_task: asyncio.Task | None = None
         self._catalog_warmup_retry_at = 0.0
 
@@ -438,29 +444,53 @@ class RagService(Baseline):
 
     async def query(
         self, query, user_id, history: list[HistoryTurn] | None = None, *,
-        conversation_id: UUID | None = None, use_memory: bool = True,
+        conversation_id: UUID | None = None, use_memory: bool = True, answer_mode: str = "auto",
     ):
         async with aclosing(self.query_stream(
-            query, user_id, history, conversation_id=conversation_id, use_memory=use_memory
+            query,
+            user_id,
+            history,
+            conversation_id=conversation_id,
+            use_memory=use_memory,
+            answer_mode=answer_mode,
         )) as frames:
             async for frame in frames:
                 if frame["event"] == "done":
                     return frame["data"]
 
+    async def _load_and_update_long_term_memory(self, user_id, query: str, use_memory: bool) -> tuple[list[dict], list[dict]]:
+        if not use_memory:
+            return [], []
+        try:
+            async with asyncio.timeout(1.5):
+                extracted = extract_user_memory_facts(query)
+                updated = (
+                    await self.long_term_memory.upsert_facts(user_id, extracted, query)
+                    if extracted
+                    else []
+                )
+                active = await self.long_term_memory.list_facts(user_id)
+                return active, updated
+        except Exception:
+            return [], []
+
     async def query_stream(
         self, query: str, user_id, history: list[HistoryTurn] | None = None, *,
-        conversation_id: UUID | None = None, use_memory: bool = True,
+        conversation_id: UUID | None = None, use_memory: bool = True, answer_mode: str = "auto",
     ):
-        """SSE delivers progress, evidence, and the same verified answer as JSON."""
+        """SSE delivers progress, live agent steps, evidence subgraph, and the same verified answer as JSON."""
         if user_id in self.active_users:
             raise HTTPException(429, "当前用户已有问答正在执行", headers={"Retry-After": "1"})
         self.active_users.add(user_id)
         start = time.perf_counter()
         try:
-            async with asyncio.timeout(100):
-                yield {"event": "stage", "data": {"stage": "routing", "label": "正在识别问题与查询条件…"}}
+            async with asyncio.timeout(110):
+                yield {"event": "stage", "data": {"stage": "routing", "label": "正在识别问题、记忆偏好与查询条件…"}}
                 phase_start = time.perf_counter()
                 focus, memory_status = await self._read_focus(user_id, conversation_id, use_memory, history)
+                applied_memories, updated_memories = await self._load_and_update_long_term_memory(
+                    user_id, query, use_memory
+                )
                 anchored = "\n实体标识：" in query
                 rewritten, inherited, rewritten_flag = rewrite_with_focus(query, focus) if not anchored else (query, [], False)
                 route = await self.route(rewritten)
@@ -472,6 +502,152 @@ class RagService(Baseline):
                 ):
                     route = Route(kind="clarify", reason="请明确这次指的是哪所学校或哪个专业。")
                 route_ms = (time.perf_counter() - phase_start) * 1000
+
+                # 判断是否进入 2026 Agentic GraphRAG 工具闭环（保留概率预测红线硬拦截）
+                llm_ready = provider_configs(self.s)[0].configured
+                personal_ref = bool(
+                    applied_memories
+                    and re.search(r"我的分数|我的情况|我的背景|根据我的|按我的|结合我的|适合我|按我(?:上面|之前)", rewritten)
+                )
+                unresolved_program = bool(
+                    route.filters.get("school_program", {}).get("selection") == "unresolved"
+                )
+                escalate_agentic = (
+                    route.kind != "insufficient_evidence"
+                    and llm_ready
+                    and self.s.rag_agentic_enabled
+                    and (
+                        answer_mode == "agentic"
+                        or (
+                            answer_mode == "auto"
+                            and (
+                                unresolved_program
+                                or personal_ref
+                                or (route.kind == "clarify" and is_complex_compositional_query(rewritten))
+                            )
+                        )
+                    )
+                )
+
+                if escalate_agentic:
+                    yield {
+                        "event": "stage",
+                        "data": {
+                            "stage": "agent_planning",
+                            "label": "正在启动 Agentic GraphRAG 多步工具规划与并行取证…",
+                            "route": "agentic_graphrag",
+                            "rewritten_query": rewritten if rewritten_flag else None,
+                        },
+                    }
+                    phase_start = time.perf_counter()
+                    trace = {
+                        "channels": [],
+                        "degraded_reasons": [],
+                        "stages": {},
+                        "graph_expansions": 0,
+                        "subgraph": empty_subgraph(),
+                        "route": "agentic_graphrag",
+                        "answer_mode": answer_mode,
+                        "corpus_version": self._corpus_version(),
+                        "memory": {
+                            "status": memory_status,
+                            "used": rewritten_flag or bool(applied_memories),
+                            "long_term_applied": applied_memories,
+                            "long_term_updated": updated_memories,
+                        },
+                    }
+                    if rewritten_flag:
+                        trace.update(rewritten_query=rewritten, inherited_entities=inherited)
+
+                    step_queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+                    async def _on_step(step_info: dict):
+                        await step_queue.put(step_info)
+
+                    async def _run_agent():
+                        try:
+                            return await self.agentic.run(
+                                rewritten,
+                                str(user_id),
+                                trace,
+                                applied_memories=applied_memories,
+                                focus_entities=[e.model_dump() for e in focus],
+                                step_callback=_on_step,
+                            )
+                        finally:
+                            await step_queue.put(None)
+
+                    agent_task = asyncio.create_task(_run_agent())
+                    try:
+                        while True:
+                            step_info = await step_queue.get()
+                            if step_info is None:
+                                break
+                            yield {"event": "agent_step", "data": step_info}
+                        evidence, sg, agent_entities, agent_usage = await agent_task
+                    except BaseException:
+                        if not agent_task.done():
+                            agent_task.cancel()
+                            await asyncio.gather(agent_task, return_exceptions=True)
+                        raise
+
+                    merged_entities = agent_entities or route.entities
+                    trace["entities"] = merged_entities
+                    trace["subgraph"] = sg
+                    sources = {item.evidence_id for item in evidence if traceable(item, self.s.data_version)}
+                    evidence = [item for item in evidence if item.evidence_id in sources]
+                    retrieval_ms = (time.perf_counter() - phase_start) * 1000
+
+                    yield {
+                        "event": "trace",
+                        "data": {
+                            "route": "agentic_graphrag",
+                            "entities": merged_entities,
+                            "subgraph": trace["subgraph"],
+                            "channels": trace.get("channels", []),
+                            "agent_trace": trace.get("agent_trace", []),
+                            "applied_memories": applied_memories,
+                            "evidence": [e.model_dump() for e in evidence],
+                        },
+                    }
+                    yield {
+                        "event": "stage",
+                        "data": {"stage": "verifying", "label": "正在生成归纳结论并执行独立声明级事实核验…"},
+                    }
+                    phase_start = time.perf_counter()
+                    answer, cited, syn_usage, grounding_report = await synthesize_and_verify(
+                        self, rewritten, evidence, trace, applied_memories=applied_memories
+                    )
+                    trace["grounding"] = grounding_report
+                    usage = {
+                        "prompt_tokens": agent_usage.get("prompt_tokens", 0) + syn_usage.get("prompt_tokens", 0),
+                        "completion_tokens": agent_usage.get("completion_tokens", 0) + syn_usage.get("completion_tokens", 0),
+                        "total_tokens": agent_usage.get("total_tokens", 0) + syn_usage.get("total_tokens", 0),
+                        **{k: v for k, v in syn_usage.items() if k not in ("prompt_tokens", "completion_tokens", "total_tokens")},
+                    }
+                    payload = {
+                        "answer": answer,
+                        "route": "agentic_graphrag",
+                        "entities": merged_entities,
+                        "citations": cited,
+                        "evidence": [e.model_dump() for e in evidence],
+                        "retrieval_trace": trace,
+                        "timings": {
+                            "total_ms": (time.perf_counter() - start) * 1000,
+                            "routing_ms": route_ms,
+                            "retrieval_ms": retrieval_ms,
+                            "answer_ms": (time.perf_counter() - phase_start) * 1000,
+                        },
+                        "usage": usage,
+                        "data_version": self.s.data_version,
+                        "degraded_reasons": list(dict.fromkeys(trace["degraded_reasons"])),
+                    }
+                    if conversation_id and use_memory:
+                        await self._remember_focus(user_id, conversation_id, payload, rewritten)
+                    yield {"event": "delta", "data": {"text": answer}}
+                    yield {"event": "done", "data": payload}
+                    return
+
                 yield {"event": "stage", "data": {
                     "stage": "retrieving", "label": "正在核对图谱关系与原始资料…", "route": route.kind,
                     "rewritten_query": rewritten if rewritten_flag else None,
@@ -480,7 +656,13 @@ class RagService(Baseline):
                 evidence, trace = await self.retrieve(rewritten, route, user_scope=user_id)
                 trace.update(route=route.kind, entities=route.entities, filters=route.filters, router_reason=route.reason)
                 trace.setdefault("subgraph", empty_subgraph())
-                trace["memory"] = {"status": memory_status, "used": rewritten_flag}
+                trace["answer_mode"] = answer_mode
+                trace["memory"] = {
+                    "status": memory_status,
+                    "used": rewritten_flag or bool(applied_memories),
+                    "long_term_applied": applied_memories,
+                    "long_term_updated": updated_memories,
+                }
                 trace["corpus_version"] = self._corpus_version()
                 if rewritten_flag:
                     trace.update(rewritten_query=rewritten, inherited_entities=inherited)
@@ -496,12 +678,33 @@ class RagService(Baseline):
                 yield {"event": "trace", "data": {
                     "route": route.kind, "entities": route.entities, "subgraph": trace["subgraph"],
                     "channels": trace.get("channels", []), "plan": trace.get("plan"),
+                    "applied_memories": applied_memories,
                     "evidence": [e.model_dump() for e in evidence],
                 }}
+                use_verified_synthesis = (
+                    answer_mode == "synthesis"
+                    and bool(evidence)
+                    and route.kind in ("comparison", "semantic_qa", "program_discovery")
+                    and llm_ready
+                )
                 if evidence and route.kind in ("comparison", "semantic_qa"):
-                    yield {"event": "stage", "data": {"stage": "generating", "label": "正在筛选与问题对应的原文…"}}
+                    yield {
+                        "event": "stage",
+                        "data": {
+                            "stage": "verifying" if use_verified_synthesis else "generating",
+                            "label": "正在生成归纳结论并执行独立声明级事实核验…"
+                            if use_verified_synthesis
+                            else "正在筛选与问题对应的原文…",
+                        },
+                    }
                 phase_start = time.perf_counter()
-                answer, cited, usage = await self._answer(rewritten, route, evidence, trace, sources)
+                if use_verified_synthesis:
+                    answer, cited, usage, grounding_report = await synthesize_and_verify(
+                        self, rewritten, evidence, trace, applied_memories=applied_memories
+                    )
+                    trace["grounding"] = grounding_report
+                else:
+                    answer, cited, usage = await self._answer(rewritten, route, evidence, trace, sources)
                 payload = {
                     "answer": answer, "route": route.kind, "entities": route.entities, "citations": cited,
                     "evidence": [e.model_dump() for e in evidence], "retrieval_trace": trace,

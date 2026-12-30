@@ -57,6 +57,10 @@ dist/
 !/eval/discovery/confirmation.json
 !/eval/discovery/confirmation.sha256
 !/eval/discovery/run.py
+!/eval/agentic_v3/
+/eval/agentic_v3/*
+!/eval/agentic_v3/ood_questions.json
+!/eval/agentic_v3/run_ood_eval.py
 /scripts/*
 !/scripts/dev.ps1
 !/scripts/init_local.py
@@ -67,6 +71,7 @@ dist/
 !/scripts/prepare_phase3_models.py
 !/scripts/build_phase3_kb.py
 !/scripts/build_content_index.py
+!/scripts/build_catalog_vectors.py
 /frontend/src/data/china-map.json
 .runtime/
 *.log

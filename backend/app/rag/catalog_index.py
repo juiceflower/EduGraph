@@ -156,6 +156,40 @@ class CatalogIndex:
         except sqlite3.Error as exc:
             raise RuntimeError("catalogue parent passage expansion unavailable") from exc
 
+    def scoped_passage_ids(self, scope: CatalogScope, field: str = "") -> list[int]:
+        predicate, params = _scope_sql(scope)
+        try:
+            with closing(self._connection()) as conn:
+                rows = conn.execute(
+                    "SELECT p.id FROM passage p JOIN document d ON d.id = p.document_id "
+                    "WHERE (? = '' OR d.field = ?) AND EXISTS ("
+                    "SELECT 1 FROM binding b JOIN offering o ON o.id = b.offering_id "
+                    "JOIN school s ON s.id = o.school_id WHERE b.document_id = d.id AND "
+                    + predicate
+                    + ") ORDER BY p.id",
+                    [field, field, *params],
+                ).fetchall()
+            return [int(row[0]) for row in rows]
+        except sqlite3.Error as exc:
+            raise RuntimeError("catalogue scope passage lookup unavailable") from exc
+
+    def passages_by_ids(self, passage_ids: list[int]) -> list[dict]:
+        if not passage_ids:
+            return []
+        placeholders = ",".join("?" for _ in passage_ids)
+        try:
+            with closing(self._connection()) as conn:
+                rows = conn.execute(
+                    "SELECT p.id, p.document_id, p.start, p.end, p.text, d.field, d.shared_schools, "
+                    "       d.heading, d.heading_context "
+                    "FROM passage p JOIN document d ON d.id = p.document_id "
+                    f"WHERE p.id IN ({placeholders})",
+                    passage_ids,
+                ).fetchall()
+            return [dict(row) for row in rows]
+        except sqlite3.Error as exc:
+            raise RuntimeError("catalogue passage fetch unavailable") from exc
+
     def shared_offering_text(self, entity_id: str, field: str, text: str) -> int:
         """Classify an older index excerpt only when it matches the newer source body."""
         normalized_excerpt = re.sub(r"\s+", "", normalize(text))

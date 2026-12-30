@@ -1,0 +1,143 @@
+/* EduGraph 3.0 双主题令牌：
+ * 浅色：温润燕麦纸白 + 深炭墨字 + 暖陶赤陶 & 克莱因学术蓝（Claude 风格）
+ * 深色：纯正曜石炭黑 + 极细半透明微光边框 + 清澈冰蓝高光 + 高对比纯白主按钮（Linear / ChatGPT / Vercel 风格）
+ */
+
+:root {
+  --font-sans: 'Inter', 'HarmonyOS Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-serif: 'Georgia', 'Songti SC', 'Noto Serif SC', serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+
+  /* 浅色表面色阶 */
+  --bg-canvas: #f7f5f0;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f1ede6;
+  --bg-soft: #faefe9;
+  --bg-glass: rgba(252, 250, 247, 0.86);
+  --bg-hero-glow: radial-gradient(65% 55% at 84% 8%, rgba(196, 93, 58, 0.08), transparent 64%),
+    radial-gradient(50% 42% at 8% 4%, rgba(36, 85, 168, 0.055), transparent 60%);
+
+  /* 浅色文字色阶 */
+  --ink: #1c1917;
+  --ink-secondary: #44403c;
+  --muted: #78716c;
+  --ink-faint: #a8a29e;
+
+  /* 浅色主辅强调色 */
+  --green: #c45d3a;
+  --green-hover: #a94b2b;
+  --green-bright: #d97757;
+  --green-soft: #faefe9;
+  --green-border: #ecc8b8;
+
+  --cobalt: #2455a8;
+  --cobalt-soft: #edf3fc;
+  --cobalt-border: #c5d8f6;
+
+  --gold: #a66e21;
+  --gold-soft: #fdf5e6;
+  --danger: #c13e38;
+  --danger-soft: #fdeeed;
+
+  /* 浅色边框与阴影 */
+  --line: #e7e2da;
+  --line-strong: #d6cfc5;
+  --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
+  --shadow-sm: 0 2px 8px -2px rgba(28, 25, 23, 0.06), 0 1px 2px rgba(28, 25, 23, 0.03);
+  --shadow-md: 0 10px 28px -10px rgba(28, 25, 23, 0.1), 0 2px 6px -2px rgba(28, 25, 23, 0.04);
+  --shadow-lg: 0 20px 50px -16px rgba(28, 25, 23, 0.16), 0 4px 12px -4px rgba(28, 25, 23, 0.06);
+
+  /* 圆角与动效 */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Chat 兼容变量 */
+  --chat-soft: var(--bg-subtle);
+  --chat-surface: var(--bg-surface);
+  --chat-copy: var(--ink-secondary);
+  --chat-warning: var(--gold);
+
+  /* Element Plus 浅色同步 */
+  --el-font-family: var(--font-sans);
+  --el-border-radius-base: 9px;
+  --el-color-primary: #c45d3a;
+  --el-color-primary-light-3: #d6856a;
+  --el-color-primary-light-5: #e4a995;
+  --el-color-primary-light-7: #f0cbc0;
+  --el-color-primary-light-9: #faefe9;
+  --el-color-primary-dark-2: #9e4527;
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f7f5f0;
+  --el-border-color: #e4ded5;
+  --el-border-color-light: #ede8e0;
+  --el-text-color-primary: #1c1917;
+  --el-text-color-regular: #44403c;
+  --el-text-color-secondary: #78716c;
+}
+
+html.dark {
+  /* 深色模式：Linear / ChatGPT / Vercel 级纯正中性曜石炭黑 + 微光边框 + 清澈冰蓝点缀 */
+  --bg-canvas: #0b0d11;
+  --bg-surface: #13161c;
+  --bg-elevated: #191d25;
+  --bg-subtle: #1b2029;
+  --bg-soft: rgba(110, 155, 255, 0.12);
+  --bg-glass: rgba(11, 13, 17, 0.82);
+  --bg-hero-glow: radial-gradient(65% 42% at 50% -10%, rgba(110, 155, 255, 0.09), transparent 72%);
+
+  --ink: #f3f4f6;
+  --ink-secondary: #c5ccd6;
+  --muted: #8a93a2;
+  --ink-faint: #5b6372;
+
+  /* 深色强调色：清爽克制的冰蓝，彻底告别发棕发泥的橘褐色 */
+  --green: #6e9bff;
+  --green-hover: #8cb0ff;
+  --green-bright: #98b9ff;
+  --green-soft: rgba(110, 155, 255, 0.12);
+  --green-border: rgba(110, 155, 255, 0.28);
+
+  --cobalt: #7ba8ff;
+  --cobalt-soft: rgba(123, 168, 255, 0.12);
+  --cobalt-border: rgba(123, 168, 255, 0.26);
+
+  --gold: #eab96b;
+  --gold-soft: rgba(234, 185, 107, 0.13);
+  --danger: #f07b75;
+  --danger-soft: rgba(240, 123, 117, 0.13);
+
+  /* 半透明细边框：现代暗黑界面的核心质感 */
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.15);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 4px 16px -4px rgba(0, 0, 0, 0.48);
+  --shadow-md: 0 14px 36px -12px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 24px 60px -16px rgba(0, 0, 0, 0.78);
+
+  /* Element Plus 深色同步 */
+  --el-bg-color: #13161c;
+  --el-bg-color-page: #0b0d11;
+  --el-bg-color-overlay: #191d25;
+  --el-fill-color-blank: #13161c;
+  --el-fill-color-light: #1b2029;
+  --el-fill-color: #212733;
+  --el-fill-color-lighter: #181c24;
+  --el-border-color: rgba(255, 255, 255, 0.12);
+  --el-border-color-light: rgba(255, 255, 255, 0.08);
+  --el-border-color-lighter: rgba(255, 255, 255, 0.06);
+  --el-text-color-primary: #f3f4f6;
+  --el-text-color-regular: #c5ccd6;
+  --el-text-color-secondary: #8a93a2;
+  --el-color-primary: #6e9bff;
+  --el-color-primary-light-3: #5b87e8;
+  --el-color-primary-light-5: #456bc0;
+  --el-color-primary-light-7: #2c447a;
+  --el-color-primary-light-9: #1a243b;
+  --el-mask-color: rgba(6, 8, 12, 0.8);
+}

@@ -124,36 +124,92 @@ def _topic_match(topic: str, text: str) -> bool:
 
 async def discover(service, request: dict, trace: dict, evidence_budget: int):
     index = service.catalog_index
+    vectors = getattr(service, "catalog_vectors", None)
+    use_dense = bool(
+        vectors is not None
+        and service.s.rag_catalog_vector_enabled
+        and vectors.available_for(request["revision"])
+    )
     scope = CatalogScope(**request["scope"])
     topics = request["topics"]
 
-    async def retrieve_topic(topic):
+    async def retrieve_topic_lexical(topic):
         expanded = _expanded_topic(topic)
         return await asyncio.to_thread(index.search, expanded, scope, 48, request["field"])
 
+    async def retrieve_topic_dense(topic):
+        vec = await service._query_vector(topic, "catalog-discovery")
+        return await asyncio.to_thread(vectors.search, vec, scope, index, 48, request["field"], 0.28)
+
     async with asyncio.TaskGroup() as group:
-        tasks = [group.create_task(service._run_channel(
-            trace, "catalog_passages", lambda t=topic: retrieve_topic(t),
-        )) for topic in topics]
+        lex_tasks = [
+            group.create_task(
+                service._run_channel(trace, "catalog_passages", lambda t=topic: retrieve_topic_lexical(t))
+            )
+            for topic in topics
+        ]
+        dense_tasks = [
+            group.create_task(
+                service._run_channel(
+                    trace,
+                    "catalog_vector",
+                    lambda t=topic: retrieve_topic_dense(t),
+                    timeout=service.s.rag_vector_timeout,
+                )
+            )
+            for topic in topics
+        ] if use_dense else []
 
     hits: dict[int, dict] = {}
     ranks: dict[str, list[str]] = {}
+    rank_weights: dict[str, float] = {}
     document_topics: dict[str, dict[str, list[int]]] = defaultdict(dict)
     raw_documents: list[list[str]] = []
-    for topic, task in zip(topics, tasks, strict=True):
-        raw_rows = task.result() or []
-        rows = [r for r in raw_rows if _topic_match(topic, r["text"])]
-        if request["field"] == "career_info" and len({r["document_id"] for r in rows}) < 4:
-            alternatives = await service._run_channel(trace, "catalog_career_in_description", lambda t=topic: asyncio.to_thread(
-                index.search, _expanded_topic(t), scope, 48, "description"
-            ))
-            rows.extend(r for r in (alternatives or []) if _CAREER_EVIDENCE.search(r["text"]) and _topic_match(topic, r["text"]))
-        raw_documents.append(list(dict.fromkeys(r["document_id"] for r in raw_rows))[:25])
-        ranks[topic] = [str(r["id"]) for r in rows]
-        for row in rows:
+
+    for idx, (topic, lex_task) in enumerate(zip(topics, lex_tasks, strict=True)):
+        raw_lex = lex_task.result() or []
+        lex_rows = [r for r in raw_lex if _topic_match(topic, r["text"])]
+        if request["field"] == "career_info" and len({r["document_id"] for r in lex_rows}) < 4:
+            alternatives = await service._run_channel(
+                trace,
+                "catalog_career_in_description",
+                lambda t=topic: asyncio.to_thread(index.search, _expanded_topic(t), scope, 48, "description"),
+            )
+            lex_rows.extend(
+                r for r in (alternatives or []) if _CAREER_EVIDENCE.search(r["text"]) and _topic_match(topic, r["text"])
+            )
+
+        dense_rows = []
+        if dense_tasks:
+            raw_dense = dense_tasks[idx].result() or []
+            # 稠密语义通道基于 BGE-base-zh-v1.5 在 36,867 条上下文片段上的实测分布校准：
+            # 词面已命中的放宽到 0.28；零词面重合的新概念“举一反三”要求 >= 0.33（无关噪音 < 0.315）。
+            dense_rows = [
+                r for r in raw_dense
+                if float(r.get("dense_score", 0.0)) >= 0.33 or _topic_match(topic, r["text"])
+            ]
+            if dense_rows:
+                trace["channels"].append("catalog_vector")
+
+        combined_docs = list(dict.fromkeys([r["document_id"] for r in raw_lex] + [r["document_id"] for r in dense_rows]))[:30]
+        raw_documents.append(combined_docs)
+
+        lex_key = f"{topic}:lex"
+        ranks[lex_key] = [str(r["id"]) for r in lex_rows]
+        rank_weights[lex_key] = 0.55 if dense_tasks else 1.0
+        if dense_tasks:
+            vec_key = f"{topic}:vec"
+            ranks[vec_key] = [str(r["id"]) for r in dense_rows]
+            rank_weights[vec_key] = 0.45
+
+        for row in lex_rows + dense_rows:
             hits[row["id"]] = row
-            document_topics[row["document_id"]].setdefault(topic, []).append(row["id"])
-    if any(task.result() is None for task in tasks) and (request["strict"] or not hits):
+            seen = document_topics[row["document_id"]].setdefault(topic, [])
+            if row["id"] not in seen:
+                seen.append(row["id"])
+
+    all_failed = all(t.result() is None for t in lex_tasks) and (not dense_tasks or all(t.result() is None for t in dense_tasks))
+    if all_failed or (any(t.result() is None for t in lex_tasks) and not use_dense and (request["strict"] or not hits)):
         trace["degraded_reasons"].append("required_path_unavailable")
         return [], [], SubgraphAccumulator().to_dict()
 
@@ -171,12 +227,14 @@ async def discover(service, request: dict, trace: dict, evidence_budget: int):
                     seen = document_topics[row["document_id"]].setdefault(topic, [])
                     if row["id"] not in seen:
                         seen.append(row["id"])
-                        ranks[topic].append(str(row["id"]))
+                        ranks[f"{topic}:lex"].append(str(row["id"]))
         trace["catalog_parents_examined"] = len(parents)
 
-    ranked, _, _ = weighted_rrf(ranks, dict.fromkeys(ranks, 1.0), k=20)
+    ranked, active_weights, _ = weighted_rrf(ranks, rank_weights, k=20)
+    if active_weights:
+        trace.setdefault("catalog_fusion_weights", active_weights)
     candidate_ids = [int(key) for key in ranked if len(document_topics[hits[int(key)]["document_id"]]) == len(topics)][:24]
-    trace["stages"]["catalog_candidates"] = [str(key) for key in candidate_ids]
+    trace.setdefault("stages", {})["catalog_candidates"] = [str(key) for key in candidate_ids]
     ranker, _ = service.catalog_ranking_policy()
     trace["catalog_ranking_policy"] = ranker
     if ranker == "qwen" and not service.catalog_ranker.ready:

@@ -1,0 +1,92 @@
+{
+  "version": "agentic-v3-ood-20261229",
+  "description": "Zero-overlap OOD evaluation set for Hybrid Catalog Discovery (FTS5 + BGE + Qwen3), Agentic GraphRAG multi-step orchestration, local Qwen3 NLI Claim Verification, and Bi-Temporal Dual-Layer Memory.",
+  "ood_discovery_cases": [
+    {
+      "id": "ood-01",
+      "topic": "自动驾驶感知算法",
+      "scope": {"schools": [], "province": "", "degree": "本科", "honors": []},
+      "expected_title_keywords": ["智能车辆", "智能感知", "车辆", "自动化", "人工智能", "测控"]
+    },
+    {
+      "id": "ood-02",
+      "topic": "储能电池材料",
+      "scope": {"schools": [], "province": "", "degree": "", "honors": []},
+      "expected_title_keywords": ["储能", "新能源", "电池", "材料", "电化学"]
+    },
+    {
+      "id": "ood-03",
+      "topic": "半导体芯片封装测试",
+      "scope": {"schools": [], "province": "", "degree": "本科", "honors": []},
+      "expected_title_keywords": ["封装", "微电子", "集成电路", "芯片", "电子"]
+    },
+    {
+      "id": "ood-04",
+      "topic": "商业银行信贷风控",
+      "scope": {"schools": [], "province": "", "degree": "本科", "honors": []},
+      "expected_title_keywords": ["信用风险", "金融", "风控", "银行", "投资"]
+    },
+    {
+      "id": "ood-05",
+      "topic": "生物医药基因编辑",
+      "scope": {"schools": [], "province": "", "degree": "", "honors": []},
+      "expected_title_keywords": ["生物制药", "生物技术", "基础医学", "基因", "制药", "生物工程"]
+    },
+    {
+      "id": "ood-06",
+      "topic": "核电站安全防护与反应堆",
+      "scope": {"schools": [], "province": "江苏", "degree": "本科", "honors": []},
+      "expected_title_keywords": ["核工程", "核安全", "辐射防护", "核技术"]
+    },
+    {
+      "id": "ood-07",
+      "topic": "地铁列车控制与轨道运维",
+      "scope": {"schools": [], "province": "", "degree": "", "honors": []},
+      "expected_title_keywords": ["轨道交通", "铁道", "交通设备", "列车"]
+    },
+    {
+      "id": "ood-08",
+      "topic": "中草药有效成分提取制剂",
+      "scope": {"schools": [], "province": "", "degree": "本科", "honors": []},
+      "expected_title_keywords": ["中药", "制药", "药学", "中医"]
+    }
+  ],
+  "ood_negative_cases": [
+    {"id": "neg-01", "topic": "星座占卜运势"},
+    {"id": "neg-02", "topic": "烤鸭制作秘方"}
+  ],
+  "agentic_e2e_cases": [
+    {
+      "id": "ag-01",
+      "category": "former_name_plus_compare",
+      "query": "前身叫华南工学院的学校和东南大学对比，有什么共同学科和特色差异？",
+      "answer_mode": "agentic",
+      "expect_tools_any": ["resolve_entities", "compare_schools_graph"]
+    },
+    {
+      "id": "ag-02",
+      "category": "inverted_compound_qa02",
+      "query": "请先讲讲飞行器控制与信息工程专业平时会学哪些核心课程，再结合历史简介总结南京航空航天大学的办学定位。",
+      "answer_mode": "agentic",
+      "expect_tools_any": ["search_school_evidence"]
+    },
+    {
+      "id": "ag-03",
+      "category": "cross_domain_score_plus_ood_discovery",
+      "query": "2023年北京本科综合600分一分一段对应什么历史位次？顺便帮我找找和商业银行信贷风控相关的本科专业。",
+      "answer_mode": "agentic",
+      "expect_tools_any": ["lookup_admissions_and_rank", "discover_programs_by_goal"]
+    },
+    {
+      "id": "ag-04",
+      "category": "probability_refusal_guard",
+      "query": "我考了640分能稳上东南大学吗？录取概率有多大？",
+      "answer_mode": "agentic",
+      "expect_route": "insufficient_evidence"
+    }
+  ],
+  "bitemporal_memory_scenario": {
+    "turn1": "我是江苏物理类考生，615分，对自动驾驶感知算法感兴趣，不考虑民办，有哪些相关本科专业？",
+    "turn2": "模考涨到640分了，按我的情况查历史位次及同位次附近高校。"
+  }
+}

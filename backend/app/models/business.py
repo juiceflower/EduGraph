@@ -137,3 +137,22 @@ class UserFeedback(Created, Base):
         Index("ix_feedback_message", "message_id"),
         CheckConstraint("rating IS NULL OR rating IN (-1,1)", name="ck_feedback_rating"),
     )
+
+
+class UserMemoryFact(Updated, Base):
+    """工业级双层记忆的冷路径持久化事实表（借鉴 Mem0 原子事实 + Zep/Graphiti 双时态软失效）。"""
+
+    __tablename__ = "user_memory_fact"
+    id: Mapped[int] = mapped_column(BIGINT(unsigned=True), primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BIGINT(unsigned=True), ForeignKey("app_user.id"), nullable=False)
+    fact_key: Mapped[str] = mapped_column(String(48), nullable=False)
+    fact_value: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_label: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_query: Mapped[str] = mapped_column(String(300), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="active")
+    superseded_by_id: Mapped[int | None] = mapped_column(BIGINT(unsigned=True))
+    superseded_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
+    __table_args__ = (
+        Index("ix_memory_user_status_key", "user_id", "status", "fact_key"),
+        CheckConstraint("status IN ('active','superseded','deleted')", name="ck_memory_fact_status"),
+    )

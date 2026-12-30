@@ -19,10 +19,55 @@ export interface SubgraphData {
   nodes:SubgraphNode[]; edges:SubgraphEdge[]
   stats:{node_count:number; edge_count:number; ppr_applied?:boolean}
 }
+export type AnswerMode = 'auto' | 'agentic' | 'synthesis' | 'extractive'
+export interface AgentStep {
+  step: number
+  tool?: string
+  action?: string
+  args?: Record<string, unknown>
+  status?: 'ok' | 'error'
+  elapsed_ms: number
+  evidence_added?: number
+  evidence_total?: number
+}
+export interface MemoryFact {
+  id: number
+  fact_key: string
+  fact_value: string
+  display_label: string
+  status: 'active' | 'superseded' | 'deleted'
+  source_query?: string | null
+  created_at?: string | null
+  superseded_at?: string | null
+}
+export interface ClaimAudit {
+  claim: string
+  citations: string[]
+  status: 'supported' | 'weak' | 'unsupported'
+  entailment_score: number | null
+  lexical_overlap: number
+  numeric_ok: boolean
+  missing_numbers: string[]
+}
 export interface GroundingInfo {
-  method:'source_spans'|'record_query'|'abstained'
-  checked_claims:number; supported_claims:number; support_ratio:number|null
-  spans?:Array<{evidence_id:string; start:number; end:number; source_record_id:string}>
+  method: 'source_spans' | 'record_query' | 'abstained' | 'claim_verification' | 'source_spans_fallback' | 'record_fallback'
+  verifier?: string
+  checked_claims: number
+  supported_claims: number
+  weak_claims?: number
+  unsupported_claims?: number
+  support_ratio: number | null
+  repaired?: boolean
+  claims?: ClaimAudit[]
+  spans?: Array<{ evidence_id: string; start: number; end: number; source_record_id: string }>
+}
+export const TOOL_LABELS: Record<string, string> = {
+  resolve_entities: '实体 / 曾用名解析',
+  graph_filter_schools: '多跳图谱筛选 / 统计',
+  compare_schools_graph: '跨校图谱集合对比',
+  lookup_admissions_and_rank: '历史录取 / 一分一段',
+  discover_programs_by_goal: '混合向量专业发现',
+  search_school_evidence: '分层上下文与原文检索',
 }
 export interface ChannelRun {channel:string; status:'ok'|'empty'|'timeout'|'error'|'circuit_open'; elapsed_ms:number}
 export interface GraphConditions {
@@ -54,24 +99,26 @@ export interface RagStatus {
   local_models_present:boolean; evidence_count:number; context_mode:string; notice:string; features?:string[]
   memory_ttl_seconds?:number
   catalog_index_ready?:boolean
+  catalog_vectors_ready?:boolean
+  agentic_enabled?:boolean
 }
 export interface ChatFailure {message:string; retryable:boolean; retryAt:number; requestId?:string; login?:boolean}
 export interface ChatTurn {
   id:string; question:string; context?:{entity_id:string;name:string;type:string}
   status:'pending'|'streaming'|'answered'|'failed'; started:number
   stageLabel?:string; rewrittenQuery?:string
+  agentSteps?:AgentStep[]; appliedMemories?:MemoryFact[]
   liveSubgraph?:SubgraphData; liveEvidence?:Evidence[]
   result?:RagAnswer; error?:ChatFailure
 }
 
 export const starters=[
-  {label:'按学习兴趣找专业',question:'我想学无人机飞行控制，广东有哪些高职专业有相关培养内容？',hint:'从培养原文反查专业与开设院校'},
+  {label:'语义泛化找专业',question:'我想学自动驾驶感知算法，国内有哪些本科专业有相关培养内容？',hint:'FTS5 + BGE 稠密向量 + Qwen3 混合跨词泛化发现'},
+  {label:'Agentic 跨校多跳',question:'前身叫华南工学院的学校和东南大学对比，有哪些共同学科与办学特色？',hint:'自主规划：曾用名反查 → L1/L2 取证 → 跨校对比 + 声明核验'},
   {label:'多跳图谱选校',question:'江苏省有哪些211高校开设国际经济与贸易专业？',hint:'跨省市、层次与专业的多跳图推理'},
   {label:'一分一段联动',question:'2023年北京本科综合600分一分一段对应什么历史位次和同位次高校？',hint:'历史位次换算并联动同位次附近高校记录'},
-  {label:'跨校图谱对比',question:'对比北京大学和清华大学的共同学科与差异专业。',hint:'图谱集合交集/差异 + 可视化共同节点子图'},
+  {label:'双层记忆体验',question:'我是江苏物理类考生，615分，对机器人和无人机很感兴趣，不考虑民办，有哪些相关本科专业？',hint:'自动写入透明长期偏好记忆，支持后续分数演进与按偏好追问'},
   {label:'曾用名两跳反查',question:'不记得现在的校名了：前身叫江西冶金学院的学校，历史资料能说明什么办学定位？',hint:'Text→Entity→Graph 两阶段隐式实体接地'},
-  {label:'宏观社区汇总',question:'统计江苏省高校的层次与学科分布概况。',hint:'基于全量图谱的省级高校与学科社区聚合'},
-  {label:'简介语义问答',question:'请根据历史简介，用三点简要介绍北京大学的办学特色。',hint:'按学校召回简介，点引用核对原文'},
 ]
 
 /** 对429区分限流和进程预算；不自动重试可能已计费的请求。 */

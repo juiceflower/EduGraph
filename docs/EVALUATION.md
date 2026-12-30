@@ -13,6 +13,38 @@
 | v3 严格通过 | 路由符合题目标注，必要证据全部命中，集合类型题没有额外学校。 |
 | 闭合约束与真实问答检查 | 按题检查主体、必要条件、数值或关键内容及对应的引用。引用 ID 合法性和引文能否支持具体事实分别观察。 |
 
+## Agentic GraphRAG 3.0 首次 OOD 评测与端到端实测
+
+为检验零词面重合的新概念泛化（“举一反三”）、跨领域多跳自主编排、独立声明级核验以及双时态长期记忆演进，项目新增独立 OOD 评测集与全链路脚本，在真实本地数据库（Neo4j + MySQL + Redis）、本地 GPU 模型（BGE-base-zh-v1.5 + Qwen3-Reranker-0.6B）与云端模型（`deepseek-v4.1-flash-1017`）下完成实测。 [OOD 题集](../eval/agentic_v3/ood_questions.json) · [评测脚本](../eval/agentic_v3/run_ood_eval.py)
+
+### 实验 A：零词面重合 OOD 学习目标泛化 A/B（8 道正例 + 2 道无关负例）
+
+8 道正例均不含 `catalog_discovery.py` 中维护的硬编码同义词（如「自动驾驶感知算法」「半导体芯片封装测试」「核电站安全防护与反应堆（江苏本科）」「中草药有效成分提取制剂」等），并附带 2 道域外无关负例（「星座占卜运势」「烤鸭制作秘方」）检验拒误召回能力。
+
+| 配置 | OOD Top-1 命中率 | OOD Top-3 命中率 | 域外负例误召回数 |
+| --- | ---: | ---: | ---: |
+| FTS5 纯词法基线（V8 Lexical） | 62.5% (5/8) | 87.5% (7/8) | — |
+| 混合检索（FTS5 + BGE-768d）+ Qwen3-Reranker-0.6B | **100.0% (8/8)** | **100.0% (8/8)** | **0/2** |
+
+关键跃升样例：「自动驾驶感知算法」Top-1 由词法基线的「遥感科学与技术」纠正为「智能车辆工程」；「半导体芯片封装测试」Top-1/2/3 为「电子科学与技术（微电子技术方向）」「电子封装技术」「集成电路设计与集成系统」；「中草药有效成分提取制剂」由 Top-3 全漏提升为 Top-1「中药学」；限定江苏本科的「核电站安全防护与反应堆」精确命中江苏高校开设的「辐射防护与核安全」与「核工程与核技术」，且零外省泄露。
+
+### 实验 B & C：Agentic 多步编排、Qwen3 本地 NLI 声明核验与双时态记忆实测
+
+| 编号与场景 | 实际路由 | 工具调用链路 | 独立核验器与通过率 | 自修正 / 关键观测 |
+| --- | --- | --- | --- | --- |
+| `ag-01` 曾用名 + 跨校对比 | `agentic_graphrag` | `resolve_entities` ×3 → `compare_schools_graph` → `search_school_evidence` ×2 | `qwen3_entailment+numeric_guard` · **9/10** | 触发 1 次有界自修正（`repaired=true`），将无直接原文支撑的强断言降调为严谨表述 |
+| `ag-02` 倒装复合问法（先专业后校情） | `agentic_graphrag` | `discover_programs_by_goal` + `search_school_evidence` | `qwen3_entailment+numeric_guard` · **7/8** | 显式标注通用资料口径，无越界冒充本校独家方案 |
+| `ag-03` 跨领域并行（一分一段 + OOD 专业） | `agentic_graphrag` | 单步并行：`lookup_admissions_and_rank` + `discover_programs_by_goal` | `qwen3_entailment+numeric_guard` · **7/8** | 精确给出 2023 北京综合 600 分累计位次 `10348`（同分 `180` 人）及风控相关专业 |
+| `ag-04` 录取概率红线拦截 | `insufficient_evidence` | 无（0 LLM / 0 工具） | `abstained` | 即使指定 `answer_mode=agentic` 仍于 **62.9 ms** 内硬拒绝概率预测 |
+| 双时态双层记忆（Turn 1 → Turn 2） | `agentic_graphrag` | T1 写入 5 条偏好；T2 自动升级并调用 `lookup_admissions_and_rank` + `graph_filter_schools` | **1.0 / 1.0** | 分数 `615 → 640` 在 MySQL 中保留旧值 `status=superseded`；T2 省略省份与科类仍自动继承江苏物理类与 640 分 |
+
+```powershell
+& .\backend\.venv\Scripts\python.exe .\scripts\build_catalog_vectors.py
+& .\backend\.venv\Scripts\python.exe .\eval\agentic_v3\run_ood_eval.py
+```
+
+工程验证：后端全量 **200 项测试全部通过**（含既有 191 项回归测试 + 新增 9 项 Agentic、BGE 混合范围隔离、L0/L1/L2、声明级核验自修正与双时态记忆用户隔离测试），`ruff` 静态检查 0 告警，Alembic 迁移同步无漂移，前端 `vue-tsc --noEmit && vite build` 0 错误通过。
+
 ## 按内容找专业 A/B
 
 对照覆盖从学习内容、课程组合和岗位方向反查专业的任务，包含省份、学校、培养层次、多个主题同时出现和资料不足。题集共有 4 道开发题、24 道首批验收题和另一批 15 道独立冻结题。词面形式、可接受的专业和来源内容约束预先标注，由脚本扫描原始目录确认每道可答题至少有一个满足条件的真实开设实例。两批任务的主题族独立。读过失败结果后的复跑按回归记录。 [首批题集](../eval/discovery/questions.json) · [第二批题集](../eval/discovery/confirmation.json)

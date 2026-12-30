@@ -43,7 +43,11 @@ async def lifespan(app: FastAPI):
                 logger.info("rag_encoder_preloaded")
             except Exception as exc:
                 logger.warning("rag_encoder_preload_skipped", extra={"error_type": type(exc).__name__})
-            if app.state.resources.rag.catalog_index.revision():
+            rev = app.state.resources.rag.catalog_index.revision()
+            if rev:
+                if app.state.resources.rag.catalog_vectors.available_for(rev):
+                    await asyncio.to_thread(app.state.resources.rag.catalog_vectors._ensure_loaded, rev)
+                    logger.info("catalog_vectors_preloaded")
                 app.state.resources.rag.warm_catalog_in_background()
 
         warmup_task = asyncio.create_task(_warmup())

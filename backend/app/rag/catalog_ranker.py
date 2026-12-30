@@ -6,6 +6,10 @@ PREFIX = (
 )
 SUFFIX = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
 INSTRUCTION = "查找与学习目标匹配的高校专业。判断专业资料中的具体培养内容、技能或就业描述是否能直接支持问题。"
+ENTAILMENT_INSTRUCTION = (
+    "严格核查下方原文证据是否充分支持待核验陈述。"
+    "只有当陈述中的关键事实、高校/专业主体、地点、年份和数值均可由证据直接支持且无过度推断或矛盾时回答 yes，否则回答 no。"
+)
 
 
 class CatalogReranker:
@@ -48,28 +52,47 @@ class CatalogReranker:
         ).to(device).eval()
         self.tokenizer, self.model = tokenizer, model
 
-    async def rank(self, query, contexts):
-        def predict():
-            import torch
+    def _score_pairs_sync(self, instruction: str, pairs: list[tuple[str, str]]) -> list[float]:
+        import torch
 
-            self._load()
-            tokenizer = self.tokenizer
-            model = self.model
-            prefix = tokenizer.encode(PREFIX, add_special_tokens=False)
-            suffix = tokenizer.encode(SUFFIX, add_special_tokens=False)
-            positive = tokenizer.convert_tokens_to_ids("yes")
-            negative = tokenizer.convert_tokens_to_ids("no")
-            samples = [f"<Instruct>: {INSTRUCTION}\n<Query>: {query}\n<Document>: {doc}" for doc in contexts]
-            encoded = tokenizer(samples, max_length=768-len(prefix)-len(suffix), truncation=True, add_special_tokens=False)
-            scores = []
-            with torch.inference_mode():
-                for start in range(0, len(samples), 4):
-                    batch = tokenizer.pad({"input_ids": [prefix + row + suffix for row in encoded["input_ids"][start:start+4]]}, return_tensors="pt")
-                    result = model(**{k: v.to(model.device) for k, v in batch.items()}, logits_to_keep=1)
-                    logits = result.logits[:, -1, [negative, positive]].float()
-                    scores.extend(torch.softmax(logits, dim=-1)[:, 1].cpu().tolist())
-            self._has_scored = True
+        self._load()
+        tokenizer = self.tokenizer
+        model = self.model
+        prefix = tokenizer.encode(PREFIX, add_special_tokens=False)
+        suffix = tokenizer.encode(SUFFIX, add_special_tokens=False)
+        positive = tokenizer.convert_tokens_to_ids("yes")
+        negative = tokenizer.convert_tokens_to_ids("no")
+        samples = [f"<Instruct>: {instruction}\n<Query>: {q}\n<Document>: {doc}" for q, doc in pairs]
+        encoded = tokenizer(
+            samples, max_length=768 - len(prefix) - len(suffix), truncation=True, add_special_tokens=False
+        )
+        scores = []
+        with torch.inference_mode():
+            for start in range(0, len(samples), 4):
+                batch = tokenizer.pad(
+                    {"input_ids": [prefix + row + suffix for row in encoded["input_ids"][start : start + 4]]},
+                    return_tensors="pt",
+                )
+                result = model(**{k: v.to(model.device) for k, v in batch.items()}, logits_to_keep=1)
+                logits = result.logits[:, -1, [negative, positive]].float()
+                scores.extend(torch.softmax(logits, dim=-1)[:, 1].cpu().tolist())
+        self._has_scored = True
+        return scores
+
+    async def rank(self, query, contexts, instruction: str = INSTRUCTION):
+        def predict():
+            scores = self._score_pairs_sync(instruction, [(query, doc) for doc in contexts])
             return [{"index": i, "score": score} for i, score in enumerate(scores)]
+
+        return await self.model_thread(predict)
+
+    async def score_entailment(self, pairs: list[tuple[str, str]]) -> list[float]:
+        """对 (待核验陈述, 所引原文证据) 批量执行本地零成本语义蕴含打分，返回 [0, 1] 支持概率。"""
+        if not pairs:
+            return []
+
+        def predict():
+            return self._score_pairs_sync(ENTAILMENT_INSTRUCTION, pairs)
 
         return await self.model_thread(predict)
 

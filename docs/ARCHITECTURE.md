@@ -115,9 +115,22 @@ flowchart LR
 
 Qwen3-Reranker-0.6B 对通过范围与证据条件筛选的候选重排。默认在本地权重齐备且未显式使用 CPU 时后台预热。加载期间、调用超时或权重缺失时，先返回关键词候选。预热结束后的请求可以使用重排，预热期间的候选排序不会占用后续重排缓存。重排只改变顺序，答案由来源片段和开设记录组装。现有结构化录取、分段、校史等专用路径继续处理各自的数据。 [检索索引](../backend/app/rag/catalog_index.py) · [证据路径](../backend/app/rag/catalog_discovery.py) · [构建脚本](../scripts/build_content_index.py) · [Qwen 权重清单](../data/manifests/catalog-v8-ranker.json)
 
+## Agentic GraphRAG 3.0 升级（混合泛化 · 自主编排 · 声明核验 · 双层记忆）
+
+在保留既有确定性快路径、参数化 Cypher 白名单与录取概率拒答红线的前提下，系统进一步引入四项 2026 工业级能力，应对跨词泛化（OOD）、跨领域多跳复合问题、综合归纳防幻觉以及跨会话个性化记忆需求：
+
+| 模块 | 实现机制 | 核心文件 |
+| --- | --- | --- |
+| 混合目录专业发现 | 在 `catalog-v8.sqlite3`（36,867 条上下文片段）基础上同步构建同版本 **BGE-base-zh-v1.5 768 维 FP16 稠密向量索引**（`catalog-v8-vectors.npz`），检索前先按 `CatalogScope` 硬过滤合法片段再做向量相似度 + FTS5 词法并行召回（独立熔断）与加权 RRF，随后由本地 `Qwen3-Reranker-0.6B` 精排。版本不一致时自动停用向量层。 | [向量构建](../scripts/build_catalog_vectors.py) · [向量检索](../backend/app/rag/catalog_vectors.py) · [混合发现](../backend/app/rag/catalog_discovery.py) |
+| L0/L1/L2 分层上下文与 6 工具 Agent | 参考 ByteDance OpenViking 按需分层加载思路，`load_tiered_context` 提供 **L0 身份卡片 / L1 聚合画像 / L2 可溯源原文** 三级视图。编排器 `AgenticGraphRAG` 通过 OpenAI Function-Calling / MCP 风格的 6 个 Pydantic 强类型只读工具（`resolve_entities`、`graph_filter_schools`、`compare_schools_graph`、`lookup_admissions_and_rank`、`discover_programs_by_goal`、`search_school_evidence`）执行有界循环（`max_steps=3`、`max_tool_calls=6`），同轮多工具并行执行并通过 SSE `agent_step` 实时推送调用轨迹。 | [分层上下文](../backend/app/rag/context_tiers.py) · [工具集](../backend/app/rag/tools.py) · [Agent 编排](../backend/app/rag/agent.py) |
+| 声明级核验与自修正漏斗 | 除原有的纯原文摘录模式（`extractive`）外，支持在 `agentic` / `synthesis` 模式下执行三段式闭环：① 强绑定 `[E1]..[Ek]` 编号做自然语言归纳生成；② 将回答拆分为原子陈述句，用 **确定性数值/实体一致性守卫 + 本地 Qwen3-Reranker-0.6B 零成本 NLI 语义蕴含打分** 逐句核验；③ 若发现未证实陈述则触发最多 1 次有界自修正，修正失败时安全降级回原文 `source_spans`。 | [声明核验器](../backend/app/rag/verifier.py) · [本地 NLI 打分](../backend/app/rag/catalog_ranker.py) |
+| 工业级双层记忆（Dual-Layer Memory） | **热路径（Hot Path）**沿用 Redis `ConversationMemory`（Lua 墓碑防竞态，保存短期对话指代实体）；**冷路径（Cold Path）**新增 MySQL `user_memory_fact` 持久化表（Alembic 迁移管理），仅从明确的第一人称自我陈述中提取生源地、科类、参考分数、偏好地区/层次、兴趣与排除条件，拒绝误写普通客观查询；同类偏好变更（如模考分数 `615 → 640`）采用 **双时态软失效（`superseded` + `superseded_by_id`）** 保留演进历史，并提供透明的 `GET/DELETE /api/v1/rag/memory` 与前端可视化删除入口。 | [双层记忆](../backend/app/rag/memory.py) · [数据模型](../backend/app/models/business.py) · [数据库迁移](../backend/migrations/versions/c2a9f7d13b08_add_user_memory_fact.py) |
+
 ## 工业界实现参考
 
-- Azure AI Search 的混合检索在候选名次上加权，重排在融合之后。Foundry IQ 还把复杂问题分成可追踪的子查询。EduGraph 将这些做法落在有预算的实体和维度补查上。 [混合排序](https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking) · [Foundry IQ 检索规划](https://learn.microsoft.com/en-us/azure/search/agentic-retrieval-overview)
+- **Azure AI Search / Foundry IQ**：混合检索在候选名次上加权、重排在融合之后，复杂问题拆分为有预算的可追踪子查询。 [混合排序](https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking) · [Foundry IQ 检索规划](https://learn.microsoft.com/en-us/azure/search/agentic-retrieval-overview)
+- **Anthropic Contextual Retrieval & Agentic Search**：上下文标题联合向量编码、强类型工具调用与单轮并行多工具取证。
+- **ByteDance OpenViking / Tencent WeKnora / Google Grounding / Mem0 & Zep**：L0/L1/L2 渐进式上下文披露、混合检索 + ReAct 工具编排、独立声明级蕴含核验漏斗与双时态冲突记忆治理。
 - Azure 的熔断模式使用短暂隔离和半开探测应对依赖故障。EduGraph 为全文、向量、重排及图查询等路径记录故障和恢复状态。 [Azure Architecture Center](https://learn.microsoft.com/en-us/azure/architecture/patterns/circuit-breaker)
 - Google Cloud Agent Search 将具体声明关联到支持它的资料片段。EduGraph 对开放问答发布可回查的原文区间，对数字和集合关系采用可重放的记录查询。 [Google Cloud Check Grounding](https://docs.cloud.google.com/generative-ai-app-builder/docs/check-grounding)
 - Amazon Bedrock AgentCore 按用户和会话组织短期记忆，并按策略处理长期记录。EduGraph 保存会话级实体锚点，覆盖当前产品的多轮指代需求。 [AgentCore Memory](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/memory-organization.html)

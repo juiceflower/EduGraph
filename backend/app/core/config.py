@@ -99,8 +99,14 @@ class Settings(BaseSettings):
     rag_memory_namespace: str = Field("eg:v1:rag-memory", pattern=r"^[A-Za-z0-9:_-]{1,100}$")
     rag_catalog_enabled: bool = True
     rag_catalog_index: Path = PROJECT_ROOT / "data/retrieval/catalog-v8.sqlite3"
+    rag_catalog_vectors: Path = PROJECT_ROOT / "data/retrieval/catalog-v8-vectors.npz"
+    rag_catalog_vector_enabled: bool = True
     rag_catalog_ranker: Literal["auto", "lexical", "bge", "qwen"] = "auto"
     rag_catalog_qwen_path: Path = PROJECT_ROOT / "data/models/qwen3-reranker-0.6b-e61197e"
+    rag_agentic_enabled: bool = True
+    rag_agent_max_steps: int = Field(3, ge=1, le=5)
+    rag_agent_max_tool_calls: int = Field(6, ge=1, le=12)
+    rag_entailment_threshold: float = Field(0.45, ge=0.1, le=0.95)
 
     @model_validator(mode="after")
     def lock_covers_origin_timeout(self):

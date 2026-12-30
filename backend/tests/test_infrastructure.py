@@ -37,6 +37,7 @@ async def test_migration_has_six_tables_and_expected_unique_constraints(resource
                 "ai_conversation",
                 "ai_message",
                 "user_feedback",
+                "user_memory_fact",
             }
             names = {x["name"] for x in i.get_unique_constraints("ai_message")}
             assert {"uq_message_request_role", "uq_message_conversation_seq"} <= names
